@@ -2614,35 +2614,11 @@
     function startSyncedTournamentIfAvailable() {
       if (!state.currentUser) return;
 
-      let randomOnReopen = false;
-      try {
-        randomOnReopen = localStorage.getItem(RANDOM_START_ON_REOPEN_KEY) === 'true';
-      } catch (e) {}
-
-      if (randomOnReopen) {
-        const pill = document.getElementById('owner-sync-status-pill');
-        if (pill) pill.textContent = 'Random Reopen Active';
-        connectRandomLiveTournament();
-        return;
-      }
-
-      const shared = readSharedTournamentPayload();
-      if (!shared || !shared.id) {
-        const pill = document.getElementById('owner-sync-status-pill');
-        if (pill) pill.textContent = 'Awaiting Your Choice';
-        return;
-      }
-
-      const inputEl = document.getElementById('lichess-url-input');
-      if (inputEl && shared.url && inputEl.value.trim() !== shared.url.trim()) {
-        inputEl.value = shared.url;
-      }
-
+      // Do not start monitoring automatically on page load or unlock;
+      // wait until the user voluntarily enters/chooses a tournament link or live event.
       const pill = document.getElementById('owner-sync-status-pill');
-      if (pill) pill.textContent = `Choice Synced: ${shared.id}`;
-
-      if (!state.isStreaming || state.tournamentId !== shared.id) {
-        connectLichessTournament(true);
+      if (pill) {
+        pill.textContent = 'Ready — Choose Tournament';
       }
     }
 
@@ -2688,28 +2664,23 @@
       const urlInput = document.getElementById('lichess-url-input');
       if (urlInput) urlInput.value = '';
       const subEl = document.getElementById('tournament-subtitle');
-      if (subEl) subEl.textContent = 'Monitoring reset • Will start on a random live tournament next open';
+      if (subEl) subEl.textContent = 'Monitoring reset • Paste a tournament link or pick a live event to start';
 
-      let nextRandom = true;
       try {
-        const current = localStorage.getItem(RANDOM_START_ON_REOPEN_KEY) === 'true';
-        nextRandom = !current;
-        localStorage.setItem(RANDOM_START_ON_REOPEN_KEY, String(nextRandom));
+        localStorage.removeItem(RANDOM_START_ON_REOPEN_KEY);
         localStorage.removeItem(LAST_TOURNAMENT_URL_KEY);
         localStorage.removeItem('arbiterGuard_chosenTournamentChoice_v1');
       } catch (e) {}
 
       const pill = document.getElementById('owner-sync-status-pill');
       if (pill) {
-        pill.textContent = nextRandom ? 'Random on Reopen: ON' : 'Random on Reopen: OFF';
+        pill.textContent = 'Reset — Manual Start';
       }
 
       renderAll();
       showToast(
-        nextRandom ? 'Monitoring Reset (Random Reopen ON)' : 'Monitoring Reset (Random Reopen OFF)',
-        nextRandom
-          ? 'Cleared current monitoring. Next time you open the website, it will start on a random active tournament.'
-          : 'Cleared current monitoring. Random auto-start on reopen is now turned off.',
+        'Monitoring Reset',
+        'Cleared active monitoring. Enter or choose a tournament link whenever you want to start.',
         'success'
       );
     }
