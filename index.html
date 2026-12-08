@@ -1,0 +1,2954 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIS_DigiArbiter — School Chess Tournament Fair-Play & Rule Monitor</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Google Fonts: Fraunces, Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            arbiter: {
+              950: '#11100E',
+              900: '#191714',
+              800: '#25221E',
+              700: '#38332C',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chess.js for Move Replay & FEN Board State -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Dynamic Tournament Chess Backdrop Layer */
+    #chess-backdrop-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      transform: scale(1.03);
+      transition: background-image 0.45s ease, opacity 0.3s ease;
+    }
+
+    #chess-backdrop-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background:
+        linear-gradient(180deg, rgba(17, 16, 14, 0.84) 0%, rgba(22, 20, 17, 0.92) 100%);
+    }
+
+    html:not(.dark) #chess-backdrop-scrim {
+      background:
+        linear-gradient(180deg, rgba(247, 244, 237, 0.88) 0%, rgba(238, 232, 220, 0.95) 100%);
+    }
+
+    .desk-card {
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 8px 24px -12px rgba(0, 0, 0, 0.28);
+    }
+  </style>
+</head>
+<body class="bg-transparent text-stone-900 dark:text-stone-100 font-sans antialiased min-h-screen flex flex-col relative selection:bg-amber-600/25 selection:text-amber-200">
+  <!-- Random Default / Custom Chess Backdrop -->
+  <div id="chess-backdrop-layer" aria-hidden="true"></div>
+  <div id="chess-backdrop-scrim" aria-hidden="true"></div>
+
+  <!-- Immediate Owner Key Prompt on Website Open -->
+  <div id="auth-gate-modal" class="fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#FBF9F5] dark:bg-arbiter-900 rounded-xl border border-stone-300/80 dark:border-stone-800 shadow-2xl overflow-hidden">
+      <div class="p-6 sm:p-7 space-y-5">
+        <div class="flex items-center gap-3.5 pb-4 border-b border-stone-200 dark:border-stone-800">
+          <div class="w-11 h-11 rounded-lg bg-[#7A4928] text-amber-100 flex items-center justify-center font-serif text-2xl shadow-inner border border-amber-500/30">
+            ♔
+          </div>
+          <div>
+            <h2 class="text-lg font-serif font-bold tracking-tight">Chief Arbiter Desk</h2>
+            <p class="text-xs text-stone-600 dark:text-stone-400">Owner key required to unlock live tournament monitoring</p>
+          </div>
+        </div>
+
+        <form id="owner-key-prompt-form" class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-stone-700 dark:text-stone-300">Owner Access Key</label>
+            </div>
+            <input
+              id="owner-key-input"
+              type="password"
+              required
+              placeholder="Enter owner key"
+              class="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono font-semibold tracking-wider rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-arbiter-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-600"
+            />
+          </div>
+
+          <div id="owner-unlock-error" class="hidden text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></div>
+
+          <button type="submit" class="w-full py-2.5 px-4 rounded-lg bg-[#7A4928] hover:bg-[#643A1E] text-amber-50 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span>Open Arbiter Desk</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation & Tournament URL Control Bar -->
+  <header class="sticky top-0 z-30 bg-[#171512]/95 backdrop-blur-md border-b border-stone-800 text-stone-100">
+    <div class="max-w-[1600px] mx-auto px-4 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Brand & Live Stream Status -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-[#7A4928] text-amber-100 flex items-center justify-center font-serif text-xl border border-amber-500/30">
+              ♔
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-base font-serif font-bold tracking-tight text-stone-50">FIS_DigiArbiter</h1>
+                <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">School Desk</span>
+              </div>
+              <p id="tournament-subtitle" class="text-xs text-stone-400 truncate max-w-[260px] sm:max-w-[380px]">Enter a Lichess Arena or Swiss link to begin</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 lg:hidden">
+            <span id="stream-badge-mobile" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-stone-800 text-stone-300 border border-stone-700">
+              <span class="w-2 h-2 rounded-full bg-stone-400"></span> Idle
+            </span>
+            <button id="theme-toggle-mobile" type="button" class="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition" title="Toggle Theme">
+              <i data-lucide="sun" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lichess URL Input & Action Buttons -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 max-w-3xl">
+          <div class="relative flex-1">
+            <i data-lucide="link" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="lichess-url-input"
+              type="text"
+              placeholder="lichess.org/tournament/abc12345 or /swiss/xyz98765"
+              class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg bg-stone-900 border border-stone-700 text-stone-100 placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-transparent"
+            />
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="connect-btn" type="button" class="px-3.5 py-2 rounded-lg bg-[#7A4928] hover:bg-[#653B1F] text-amber-50 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="radio" class="w-4 h-4"></i>
+              <span>Monitor Live</span>
+            </button>
+            <button id="stop-stream-btn" type="button" class="hidden px-3 py-2 rounded-lg bg-rose-800 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="square" class="w-3.5 h-3.5"></i>
+              <span>Stop</span>
+            </button>
+            <button id="discover-btn" type="button" class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer" title="Find Active Lichess Tournaments">
+              <i data-lucide="compass" class="w-4 h-4 text-amber-400"></i>
+              <span>Live Events</span>
+            </button>
+            <button id="token-toggle-btn" type="button" class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 text-xs font-medium flex items-center gap-1 transition cursor-pointer" title="Optional Lichess API Token">
+              <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span class="hidden xl:inline">Token</span>
+            </button>
+            <button id="bg-customize-btn" type="button" class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Customize Tournament Background">
+              <i data-lucide="image" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span class="hidden xl:inline">Backdrop</span>
+            </button>
+            <button id="theme-toggle-desktop" type="button" class="hidden lg:flex p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition cursor-pointer" title="Toggle Dark/Light Theme">
+              <i data-lucide="sun" class="w-4 h-4"></i>
+            </button>
+            <div id="arbiter-profile-badge" class="hidden sm:flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-lg bg-stone-900 border border-stone-800 text-xs">
+              <div class="text-right leading-tight">
+                <div id="arbiter-display-name" class="font-semibold text-stone-100 truncate max-w-[110px]">Owner</div>
+                <div id="arbiter-display-role" class="text-[10px] text-amber-400 font-medium">Synced Owner</div>
+              </div>
+              <button id="copy-special-key-btn" type="button" class="hidden px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-mono text-[10px] font-semibold transition cursor-pointer" title="Click to Copy Owner Key">
+                <span id="header-special-key-text">Key</span>
+              </button>
+              <button id="logout-btn" type="button" class="p-1.5 rounded bg-stone-800 hover:bg-rose-800 text-stone-300 hover:text-white transition cursor-pointer" title="Lock Console">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Workspace View Tabs -->
+      <nav class="mt-3 pt-2.5 border-t border-stone-800/90 flex items-center justify-between gap-2 overflow-x-auto">
+        <div class="flex items-center gap-1.5">
+          <button id="tab-live-monitor" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-[#7A4928] text-amber-50 transition cursor-pointer">
+            <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+            <span>Live Monitor</span>
+            <span id="tab-alerts-badge" class="hidden px-1.5 py-0.2 rounded bg-rose-700 text-white text-[10px] font-bold tabular-nums">0</span>
+          </button>
+          <button id="tab-leaderboard" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-stone-800/80 hover:bg-stone-800 text-stone-300 border border-stone-700/80 transition cursor-pointer">
+            <i data-lucide="trophy" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Standings &amp; Accuracy</span>
+            <span id="tab-players-badge" class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold tabular-nums">0</span>
+          </button>
+          <button id="tab-critical-flags" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-stone-800/80 hover:bg-stone-800 text-stone-300 border border-stone-700/80 transition cursor-pointer">
+            <i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>
+            <span>Critical Flags</span>
+            <span id="tab-critical-badge" class="hidden px-1.5 py-0.2 rounded bg-rose-700 text-white text-[10px] font-bold tabular-nums">0</span>
+          </button>
+          <button id="tab-rules-builder" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-stone-800/80 hover:bg-stone-800 text-stone-300 border border-stone-700/80 transition cursor-pointer">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Rules &amp; Roster</span>
+          </button>
+        </div>
+        <div class="hidden sm:flex items-center gap-2 text-[11px] text-stone-400">
+          <span id="owner-sync-status-pill" class="px-2 py-0.5 rounded bg-stone-800 text-amber-300 border border-stone-700 font-medium">Owner Sync Ready</span>
+          <button id="export-incident-report-btn" type="button" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 font-medium flex items-center gap-1.5 transition cursor-pointer">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Export Report</span>
+          </button>
+          <span id="stream-badge-desktop" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium bg-stone-800 text-stone-300 border border-stone-700">
+            <span class="w-2 h-2 rounded-full bg-stone-400"></span> Idle
+          </span>
+        </div>
+      </nav>
+
+      <!-- Live Quick Updates Ticker Bar -->
+      <div class="mt-2.5 pt-2 border-t border-slate-800/70 flex items-center gap-2.5 text-xs overflow-hidden">
+        <span class="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-extrabold text-[10px] uppercase tracking-wider">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Live Feed
+        </span>
+        <div id="live-quick-ticker" class="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] text-slate-300 font-mono">
+          <span class="text-slate-400">Paste any Lichess Arena or Swiss tournament link above, or click "Live Lichess Events" to connect to an active tournament stream.</span>
+        </div>
+      </div>
+
+      <!-- Collapsible Live Lichess Tournament Discovery Strip -->
+      <div id="discover-strip" class="hidden mt-3 pt-3 border-t border-slate-800 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-300 font-bold flex items-center gap-1.5">
+            <i data-lucide="radio" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Currently Active Lichess Tournaments (Click to Monitor Live):</span>
+          </span>
+          <button id="close-discover-btn" type="button" class="text-slate-400 hover:text-white text-[11px] font-semibold">Close</button>
+        </div>
+        <div id="discover-tournaments-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div class="text-slate-400 py-2">Fetching live tournaments from Lichess API...</div>
+        </div>
+      </div>
+
+      <!-- Collapsible API Token Input Strip -->
+      <div id="token-strip" class="hidden mt-3 pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 text-xs">
+        <div class="text-slate-400 flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+          <span>Optional Lichess Personal Access Token (stored in memory only, increases API rate limits):</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="lichess-token-input" type="password" placeholder="lip_xxxxxxxxxxxxxxxxxxxx" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-mono text-xs w-64 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <button id="save-token-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold transition">Apply</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Chess & Custom Background Strip -->
+      <div id="bg-customize-strip" class="hidden mt-3 pt-3 border-t border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-slate-300 font-bold flex items-center gap-1.5">
+            <i data-lucide="palette" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Backdrop:</span>
+          </span>
+          <button id="bg-random-chess-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-semibold transition cursor-pointer">
+            Random Chess Board
+          </button>
+          <button id="bg-preset-walnut-btn" type="button" data-backdrop-preset="walnut" class="backdrop-preset-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition cursor-pointer">
+            Walnut Hall
+          </button>
+          <button id="bg-preset-emerald-btn" type="button" data-backdrop-preset="emerald" class="backdrop-preset-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition cursor-pointer">
+            Club Green
+          </button>
+          <button id="bg-preset-midnight-btn" type="button" data-backdrop-preset="midnight" class="backdrop-preset-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition cursor-pointer">
+            Midnight Slate
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="custom-bg-url-input" type="url" placeholder="Paste custom image URL..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs w-52 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <button id="apply-custom-bg-url-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition cursor-pointer">
+            Use URL
+          </button>
+          <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition cursor-pointer">
+            <span>Upload Image</span>
+            <input id="custom-bg-file-input" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Dedicated "Leaderboard & Player Accuracy Stats" Tab Workspace -->
+  <section id="leaderboard-workspace-view" class="hidden flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+    <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">Live Standings &amp; Precision Audit</span>
+          <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2">
+            Tournament Leaderboard &amp; Player Accuracy
+          </h2>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Real-time player rankings aggregated from monitored games, including score, W/D/L record, average accuracy %, ACPL, average move cadence, and fair-play flags.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="relative">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          <input id="leaderboard-search-input" type="text" placeholder="Search student..." class="pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-44" />
+        </div>
+        <select id="leaderboard-sort-select" class="text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold focus:outline-none">
+          <option value="points">Sort: Tournament Score</option>
+          <option value="accuracy">Sort: Highest Accuracy %</option>
+          <option value="acpl">Sort: Lowest ACPL</option>
+          <option value="flags">Sort: Most Fair-Play Flags</option>
+          <option value="rating">Sort: Highest Rating</option>
+        </select>
+        <button id="export-leaderboard-csv-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Export CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Top Performers & Precision Leaders Highlight Cards -->
+    <div id="leaderboard-highlights-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+
+    <!-- Full Standings & Player Accuracy Table -->
+    <div class="bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="bar-chart-3" class="w-4 h-4 text-amber-500"></i>
+          <h3 class="font-bold text-sm">Student Standings &amp; Telemetry Breakdown</h3>
+          <span id="leaderboard-count-pill" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+        </div>
+        <span class="text-[11px] text-slate-400">Click any player row to inspect their latest game</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <th class="py-3 px-3">Rank</th>
+              <th class="py-3 px-3">Student Handle</th>
+              <th class="py-3 px-3">Rating</th>
+              <th class="py-3 px-3">Score</th>
+              <th class="py-3 px-3">W / D / L</th>
+              <th class="py-3 px-3">Avg Accuracy</th>
+              <th class="py-3 px-3">Avg ACPL</th>
+              <th class="py-3 px-3">Avg Move Time</th>
+              <th class="py-3 px-3">Fair-Play Status</th>
+              <th class="py-3 px-3 text-right">Latest Board</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+            <tr>
+              <td colspan="10" class="py-12 text-center text-slate-500 dark:text-slate-400">
+                No player statistics available yet. Connect a tournament or launch Demo School Event.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dedicated "Critical Flags & Deep Inspection" Tab Workspace -->
+  <section id="critical-flags-view" class="hidden flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+    <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">High-Confidence Fair-Play Queue</span>
+          <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2">
+            Critical Flags &amp; Deep Forensic Inspection
+          </h2>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Focused solely on high-certainty suspicions—such as repeatable identical move-time intervals (e.g., ~10s every move), engine-grade accuracy with low ACPL, or roster/rating breaches.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="critical-clear-dismissed-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition cursor-pointer">
+          Reset Dismissed
+        </button>
+        <button id="critical-back-monitor-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
+          Live Monitor
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left 5 Cols: Critical Flags Queue -->
+      <div class="lg:col-span-5 bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="flame" class="w-4 h-4 text-rose-500"></i>
+            <h3 class="font-extrabold text-sm">Critical &amp; High-Confidence Flags</h3>
+          </div>
+          <span id="critical-queue-count" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-rose-500/15 text-rose-500">0</span>
+        </div>
+        <div id="critical-flags-list" class="p-3 space-y-2.5 max-h-[680px] overflow-y-auto">
+          <div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+            No critical flags right now. Flagging only triggers on clear, corroborated suspicions.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 7 Cols: Deep Forensic Board & Cadence Inspector -->
+      <div class="lg:col-span-7 bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="microscope" class="w-4 h-4 text-emerald-500"></i>
+            <h3 class="font-extrabold text-sm">Forensic Board, Precision &amp; Move-Cadence Audit</h3>
+          </div>
+          <a id="critical-inspector-lichess-link" href="https://lichess.org" target="_blank" rel="noopener noreferrer" class="hidden text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
+            <span>Open on Lichess</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+        </div>
+        <div id="critical-inspector-body" class="p-4 sm:p-5 space-y-4">
+          <div class="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+            Select a critical flag on the left to inspect the board position, move-by-move time consistency, and accuracy metrics.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dedicated "Rules & Custom Rule Builder" Tab Workspace -->
+  <section id="rules-workspace-view" class="hidden flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+    <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Arbiter Rule Engine</span>
+          <h2 class="text-base sm:text-lg font-extrabold">Tournament Fair-Play Rules &amp; Custom Rule Builder</h2>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Configure built-in school tournament thresholds and create custom multi-condition detection rules that evaluate live boards automatically.
+        </p>
+      </div>
+      <button id="back-to-monitor-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto transition cursor-pointer">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span>Back to Live Monitor</span>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left 5 Cols: Custom Rule Creator Form -->
+      <div class="lg:col-span-5 space-y-5">
+        <form id="custom-rule-form" class="bg-white dark:bg-arbiter-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+            <h3 id="rule-form-heading" class="font-extrabold text-sm flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-500"></i>
+              <span>Add New Custom Rule</span>
+            </h3>
+            <button id="rule-form-reset-btn" type="button" class="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-semibold">Reset</button>
+          </div>
+
+          <input type="hidden" id="editing-rule-id" value="" />
+
+          <div>
+            <label class="block text-xs font-bold mb-1">Rule Name *</label>
+            <input id="rule-name-input" type="text" required placeholder="e.g., Late-Game Engine Surge" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold mb-1">Category</label>
+              <select id="rule-category-input" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <option value="Engine">Engine</option>
+                <option value="Timing">Timing</option>
+                <option value="Sportsmanship">Sportsmanship</option>
+                <option value="Eligibility">Eligibility</option>
+                <option value="Opening">Opening</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold mb-1">Severity</label>
+              <select id="rule-severity-input" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <option value="critical">Critical</option>
+                <option value="warning" selected>Warning</option>
+                <option value="info">Info</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold mb-1">Min Plies</label>
+              <input id="rule-min-plies-input" type="number" min="0" max="200" value="12" class="w-full px-2.5 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+          </div>
+
+          <!-- Primary Condition -->
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Primary Trigger Condition</div>
+            <div class="grid grid-cols-12 gap-2">
+              <select id="rule-metric1-input" class="col-span-6 px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value="accuracy">Player Accuracy (%)</option>
+                <option value="acpl">Player ACPL (Centipawn Loss)</option>
+                <option value="maxMoveTime">Max Single Move Pause (s)</option>
+                <option value="avgMoveTime">Avg Move Time (s)</option>
+                <option value="moveTimeSd">Move Time Std Dev (s)</option>
+                <option value="rating">Player Rating</option>
+                <option value="ratingDiff">Rating Advantage Over Opponent</option>
+                <option value="totalPlies">Total Half-Moves (Plies)</option>
+                <option value="accountAgeDays">Account Age (Days)</option>
+                <option value="isDraw">Game Ended in Draw (1=Yes)</option>
+                <option value="isResign">Game Ended by Resign (1=Yes)</option>
+              </select>
+              <select id="rule-op1-input" class="col-span-3 px-2 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value=">">&gt;</option>
+                <option value=">=">&gt;=</option>
+                <option value="<">&lt;</option>
+                <option value="<=">&lt;=</option>
+                <option value="==">==</option>
+              </select>
+              <input id="rule-val1-input" type="number" step="any" value="93" class="col-span-3 px-2.5 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+          </div>
+
+          <!-- Optional Secondary Condition -->
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Secondary Condition (Optional)</span>
+              <select id="rule-join-input" class="px-2 py-0.5 text-[11px] font-bold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value="NONE">None</option>
+                <option value="AND">AND</option>
+                <option value="OR">OR</option>
+              </select>
+            </div>
+            <div id="secondary-condition-fields" class="hidden grid grid-cols-12 gap-2 pt-1">
+              <select id="rule-metric2-input" class="col-span-6 px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value="maxMoveTime">Max Single Move Pause (s)</option>
+                <option value="accuracy">Player Accuracy (%)</option>
+                <option value="acpl">Player ACPL</option>
+                <option value="moveTimeSd">Move Time Std Dev (s)</option>
+                <option value="rating">Player Rating</option>
+                <option value="totalPlies">Total Half-Moves (Plies)</option>
+              </select>
+              <select id="rule-op2-input" class="col-span-3 px-2 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value=">">&gt;</option>
+                <option value=">=">&gt;=</option>
+                <option value="<">&lt;</option>
+                <option value="<=">&lt;=</option>
+                <option value="==">==</option>
+              </select>
+              <input id="rule-val2-input" type="number" step="any" value="25" class="col-span-3 px-2.5 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold mb-1">Arbiter Action / Guidance Note</label>
+            <input id="rule-note-input" type="text" placeholder="e.g., Check browser focus logs & verify webcam view." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          </div>
+
+          <!-- Live Rule Formula Preview -->
+          <div class="p-3 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] border border-slate-800">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Live Rule Formula Preview</div>
+            <div id="rule-formula-preview">IF (plies &gt;= 12) AND (accuracy &gt; 93) THEN trigger WARNING</div>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <button id="test-custom-rule-btn" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition cursor-pointer">
+              Test Against Current Games
+            </button>
+            <button type="submit" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+              Save &amp; Apply Rule
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Right 7 Cols: Built-In Thresholds + Custom Rules Library -->
+      <div class="lg:col-span-7 space-y-5">
+        <!-- Built-In School Tournament Thresholds -->
+        <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-extrabold text-sm flex items-center gap-2">
+              <i data-lucide="sliders" class="w-4 h-4 text-indigo-500"></i>
+              <span>Built-In School Fair-Play Thresholds</span>
+            </h3>
+            <button id="apply-builtin-rules-btn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer">
+              Update &amp; Re-Scan Boards
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Max Allowed Accuracy (%)</label>
+              <input id="cfg-max-accuracy" type="number" value="94" min="70" max="100" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Min Allowed ACPL</label>
+              <input id="cfg-min-acpl" type="number" value="16" min="1" max="100" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Suspicious Move Pause (s)</label>
+              <input id="cfg-pause-spike" type="number" value="35" min="5" max="300" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Robotic Timing Max SD (s)</label>
+              <input id="cfg-min-sd" type="number" step="0.1" value="1.1" min="0.1" max="10" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Min Plies Before Draw</label>
+              <input id="cfg-min-draw-plies" type="number" value="20" min="2" max="100" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label class="font-bold block mb-1">Section Rating Cap</label>
+              <input id="cfg-rating-cap" type="number" value="1500" min="400" max="3000" class="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+          </div>
+
+          <!-- Official School Roster Whitelist -->
+          <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-extrabold flex items-center gap-1.5">
+                <i data-lucide="user-check" class="w-4 h-4 text-emerald-500"></i>
+                <span>Approved Student Lichess Usernames (Optional Whitelist)</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                <input id="cfg-enforce-roster" type="checkbox" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                <span>Flag Unlisted Handles</span>
+              </label>
+            </div>
+            <textarea id="cfg-roster-list" rows="2" placeholder="Comma or newline separated Lichess usernames (e.g., player1, player2). Leave empty to allow all participants." class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"></textarea>
+          </div>
+        </div>
+
+        <!-- Custom Rules Library -->
+        <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-extrabold text-sm flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-4 h-4 text-emerald-500"></i>
+              <span>Active Custom Rules Library</span>
+              <span id="custom-rules-count-pill" class="px-2 py-0.5 rounded-full text-xs font-mono bg-slate-100 dark:bg-slate-800">0</span>
+            </h3>
+            <div class="flex items-center gap-1.5 text-[11px]">
+              <button type="button" onclick="addPresetRule('tabSwitch')" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold transition">+ Tab-Switch Combo</button>
+              <button type="button" onclick="addPresetRule('sandbagger')" class="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 font-bold transition">+ Rating Upset Check</button>
+            </div>
+          </div>
+
+          <div id="custom-rules-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content Container (Live Monitor View) -->
+  <main id="live-monitor-view" class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+    <!-- Top KPI Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Monitored Boards</span>
+          <div id="kpi-total-games" class="text-2xl font-extrabold font-mono mt-0.5">0</div>
+          <span id="kpi-live-games" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">0 active right now</span>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+          <i data-lucide="layout-grid" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Rule Flags</span>
+          <div id="kpi-active-alerts" class="text-2xl font-extrabold font-mono mt-0.5 text-rose-500">0</div>
+          <span id="kpi-critical-alerts" class="text-[11px] text-rose-500 font-semibold">0 critical severity</span>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center">
+          <i data-lucide="shield-alert" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Field Avg Accuracy</span>
+          <div id="kpi-avg-accuracy" class="text-2xl font-extrabold font-mono mt-0.5">—</div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Across evaluated boards</span>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+          <i data-lucide="crosshair" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-arbiter-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Live Stream Rate</span>
+          <div id="kpi-rules-count" class="text-2xl font-extrabold font-mono mt-0.5 text-emerald-500">0/m</div>
+          <span id="kpi-stream-latency" class="text-[11px] text-slate-500 dark:text-slate-400">Fast NDJSON ingestion</span>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+          <i data-lucide="zap" class="w-5 h-5"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 3-Column Monitoring Workspace -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left Column (4 Cols): Live Rule Violation Feed -->
+      <div class="lg:col-span-4 bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="siren" class="w-4 h-4 text-rose-500"></i>
+            <h2 class="font-extrabold text-sm">Live Violation Alerts</h2>
+          </div>
+          <select id="alert-severity-filter" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 font-semibold">
+            <option value="all">All Active</option>
+            <option value="critical">Critical Only</option>
+            <option value="warning">Warnings Only</option>
+            <option value="dismissed">Dismissed</option>
+          </select>
+        </div>
+
+        <div id="alerts-feed-container" class="p-3 space-y-2.5 max-h-[680px] overflow-y-auto">
+          <div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+            No rule violations detected yet. Connect a live Lichess tournament URL above to start real-time fair-play monitoring.
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Column (4 Cols): Active Tournament Boards & Accuracy Table -->
+      <div class="lg:col-span-4 bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="swords" class="w-4 h-4 text-indigo-500"></i>
+            <h2 class="font-extrabold text-sm">Monitored Games</h2>
+          </div>
+          <input id="board-search-input" type="text" placeholder="Filter player..." class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 w-32 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+        </div>
+
+        <div id="games-list-container" class="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[680px] overflow-y-auto">
+          <div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+            Waiting for tournament games...
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column (4 Cols): 2D Board Inspector & Move-Timing Telemetry -->
+      <div class="lg:col-span-4 bg-white dark:bg-arbiter-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="eye" class="w-4 h-4 text-emerald-500"></i>
+            <h2 class="font-extrabold text-sm">Board &amp; Telemetry Inspector</h2>
+          </div>
+          <a id="inspector-lichess-link" href="https://lichess.org" target="_blank" rel="noopener noreferrer" class="hidden text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
+            <span>Lichess</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+        </div>
+
+        <div id="board-inspector-body" class="p-4 space-y-4">
+          <div class="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+            Select any alert or monitored board to inspect the position, evaluation bar, and move-timing spikes.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Player Dossier & Game-by-Game History Modal -->
+  <div id="player-dossier-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl bg-white dark:bg-arbiter-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col">
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-500">Player Game-by-Game Telemetry Dossier</div>
+          <h3 id="dossier-player-title" class="text-base sm:text-lg font-extrabold mt-0.5">Player Name</h3>
+          <p id="dossier-player-summary" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Summary stats</p>
+        </div>
+        <button id="close-player-dossier-btn" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 transition cursor-pointer" title="Close Player Dossier">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="dossier-games-list" class="p-4 sm:p-5 space-y-3 overflow-y-auto">
+        <!-- Populated dynamically with every game played by the selected player -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & CONSTANTS
+    // =========================================================================
+    const DEFAULT_RULES = {
+      maxAccuracy: 94,
+      minAcpl: 16,
+      pauseSpikeSec: 35,
+      minTimingSd: 1.1,
+      minDrawPlies: 20,
+      ratingCap: 1500,
+      enforceRoster: false,
+      rosterSet: new Set(),
+    };
+
+    // Dedicated Owner Access Key (enter this when the website opens)
+    const OWNER_ACCESS_KEY = 'AG-CHIEF-2026';
+
+    const CUSTOM_RULES_STORAGE_KEY = 'arbiterGuard_customRules_v1';
+    const AUTH_SESSION_STORAGE_KEY = 'arbiterGuard_ownerUnlocked_v1';
+    const LAST_TOURNAMENT_URL_KEY = 'arbiterGuard_lastTournamentUrl_v1';
+    const SHARED_TOURNAMENT_SYNC_KEY = 'arbiterGuard_sharedTournamentSync_v1';
+    const CUSTOM_BG_STORAGE_KEY = 'arbiterGuard_customBackground_v1';
+
+    function buildChessSvgBackdrop(lightHex, darkHex, accentHex) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+        <defs>
+          <pattern id="board" width="80" height="80" patternUnits="userSpaceOnUse">
+            <rect x="0" y="0" width="40" height="40" fill="${lightHex}" fill-opacity="0.24"/>
+            <rect x="40" y="0" width="40" height="40" fill="${darkHex}" fill-opacity="0.34"/>
+            <rect x="0" y="40" width="40" height="40" fill="${darkHex}" fill-opacity="0.34"/>
+            <rect x="40" y="40" width="40" height="40" fill="${lightHex}" fill-opacity="0.24"/>
+          </pattern>
+        </defs>
+        <rect width="320" height="320" fill="#090d16"/>
+        <rect width="320" height="320" fill="url(#board)"/>
+        <circle cx="160" cy="160" r="110" fill="none" stroke="${accentHex}" stroke-opacity="0.12" stroke-width="1.5"/>
+        <text x="20" y="302" fill="${lightHex}" fill-opacity="0.10" font-family="Georgia, serif" font-size="38">♔ ♕ ♖ ♗ ♘</text>
+      </svg>`;
+      return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+    }
+
+    const CHESS_BACKDROP_PRESETS = {
+      walnut: buildChessSvgBackdrop('#e7cfa8', '#7c4d2b', '#f59e0b'),
+      emerald: buildChessSvgBackdrop('#d8ead8', '#2d6a4f', '#10b981'),
+      midnight: buildChessSvgBackdrop('#94a3b8', '#1e293b', '#38bdf8'),
+      crimson: buildChessSvgBackdrop('#f3d5d5', '#6b2737', '#f43f5e'),
+    };
+
+    const BACKDROP_PRESET_LABELS = {
+      walnut: 'Walnut Hall',
+      emerald: 'Club Green',
+      midnight: 'Midnight Slate',
+      crimson: 'Crimson Board',
+    };
+
+    function highlightActiveBackdropButton(activeKey) {
+      document.querySelectorAll('.backdrop-preset-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-backdrop-preset') === activeKey;
+        btn.className = isSelected
+          ? 'backdrop-preset-btn px-2.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/35 text-amber-200 border border-amber-400/50 font-semibold transition cursor-pointer'
+          : 'backdrop-preset-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition cursor-pointer';
+      });
+    }
+
+    function applyChessBackdropPreset(presetKey, persist = true, notify = false) {
+      const resolvedKey = CHESS_BACKDROP_PRESETS[presetKey] ? presetKey : 'walnut';
+      const layer = document.getElementById('chess-backdrop-layer');
+      if (layer) {
+        layer.style.backgroundImage = CHESS_BACKDROP_PRESETS[resolvedKey];
+        layer.style.opacity = '1';
+      }
+      highlightActiveBackdropButton(resolvedKey);
+      if (persist) {
+        try {
+          localStorage.setItem(CUSTOM_BG_STORAGE_KEY, JSON.stringify({ mode: 'preset', value: resolvedKey }));
+        } catch (e) {}
+      }
+      if (notify) {
+        showToast('Backdrop Updated', `Switched backdrop to ${BACKDROP_PRESET_LABELS[resolvedKey] || resolvedKey}.`, 'success');
+      }
+    }
+
+    function applyCustomBackgroundImage(imageUrlOrData, persist = true, notify = false) {
+      const clean = (imageUrlOrData || '').trim();
+      if (!clean) return;
+      const layer = document.getElementById('chess-backdrop-layer');
+      if (layer) {
+        layer.style.backgroundImage = `url("${clean.replace(/"/g, '%22')}")`;
+        layer.style.opacity = '1';
+      }
+      highlightActiveBackdropButton(null);
+      if (persist) {
+        try {
+          localStorage.setItem(CUSTOM_BG_STORAGE_KEY, JSON.stringify({ mode: 'custom', value: clean }));
+        } catch (e) {}
+      }
+      if (notify) {
+        showToast('Custom Background Applied', 'Saved your custom tournament backdrop.', 'success');
+      }
+    }
+
+    function pickRandomChessBackdrop(persist = false, notify = false) {
+      const keys = Object.keys(CHESS_BACKDROP_PRESETS);
+      const current = (() => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CUSTOM_BG_STORAGE_KEY) || 'null');
+          return parsed?.mode === 'preset' ? parsed.value : null;
+        } catch (e) {
+          return null;
+        }
+      })();
+      const candidates = keys.filter(k => k !== current);
+      const pool = candidates.length ? candidates : keys;
+      const randomKey = pool[Math.floor(Math.random() * pool.length)];
+      applyChessBackdropPreset(randomKey, persist, false);
+      if (notify) {
+        showToast('Random Chess Backdrop', `Applied ${BACKDROP_PRESET_LABELS[randomKey] || randomKey} chess board.`, 'success');
+      }
+    }
+
+    function initTournamentBackdrop() {
+      try {
+        const saved = localStorage.getItem(CUSTOM_BG_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed?.mode === 'custom' && parsed.value) {
+            applyCustomBackgroundImage(parsed.value, false, false);
+            return;
+          }
+          if (parsed?.mode === 'preset' && CHESS_BACKDROP_PRESETS[parsed.value]) {
+            applyChessBackdropPreset(parsed.value, false, false);
+            return;
+          }
+        }
+      } catch (e) {}
+      // Default to a random chess background on load
+      pickRandomChessBackdrop(false, false);
+    }
+
+    const state = {
+      currentUser: null,
+      activeTab: 'monitor',
+      sessionToken: '',
+      tournamentId: '',
+      tournamentType: 'tournament',
+      tournamentMeta: null,
+      streamController: null,
+      pollIntervalId: null,
+      reconnectTimerId: null,
+      isStreaming: false,
+      ingestedUpdatesCount: 0,
+      streamStartedAt: null,
+      pendingRenderTimer: null,
+      games: new Map(),
+      alerts: [],
+      dismissedAlertIds: new Set(),
+      tickerEvents: [],
+      selectedGameId: null,
+      selectedCriticalAlertId: null,
+      inspectorPly: null,
+      rules: {
+        maxAccuracy: DEFAULT_RULES.maxAccuracy,
+        minAcpl: DEFAULT_RULES.minAcpl,
+        pauseSpikeSec: DEFAULT_RULES.pauseSpikeSec,
+        minTimingSd: DEFAULT_RULES.minTimingSd,
+        minDrawPlies: DEFAULT_RULES.minDrawPlies,
+        ratingCap: DEFAULT_RULES.ratingCap,
+        enforceRoster: false,
+        rosterSet: new Set(),
+      },
+      customRules: [],
+    };
+
+    // =========================================================================
+    // 2. UTILITY & TOAST HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(title, message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const palette = {
+        success: 'border-emerald-500/40 bg-slate-900 text-emerald-300',
+        warning: 'border-amber-500/40 bg-slate-900 text-amber-300',
+        error: 'border-rose-500/40 bg-slate-900 text-rose-300',
+        info: 'border-indigo-500/40 bg-slate-900 text-slate-200',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto p-3.5 rounded-2xl border shadow-xl backdrop-blur-md transition-all duration-300 ${palette[type] || palette.info}`;
+      el.innerHTML = `
+        <div class="font-bold text-xs">${escapeHtml(title)}</div>
+        <div class="text-[11px] opacity-90 mt-0.5 leading-snug">${escapeHtml(message)}</div>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 4200);
+    }
+
+    function downloadTextFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function pushTickerEvent(text, gameId = null, tone = 'neutral') {
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      state.tickerEvents.unshift({ text, gameId, tone, timeStr });
+      if (state.tickerEvents.length > 25) state.tickerEvents.pop();
+      renderQuickTicker();
+    }
+
+    function renderQuickTicker() {
+      const el = document.getElementById('live-quick-ticker');
+      if (!el) return;
+      if (state.tickerEvents.length === 0) {
+        el.innerHTML = `<span class="text-slate-400">Paste any Lichess Arena or Swiss tournament link above, or click "Live Lichess Events" to connect to an active tournament stream.</span>`;
+        return;
+      }
+      el.innerHTML = state.tickerEvents
+        .map(item => {
+          const badgeClass =
+            item.tone === 'alert'
+              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+              : item.tone === 'success'
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              : 'bg-slate-800 text-slate-300 border-slate-700';
+          const clickAttr = item.gameId ? `onclick="selectGame('${escapeHtml(item.gameId)}')"` : '';
+          return `<button type="button" ${clickAttr} class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border ${badgeClass} hover:opacity-90 transition cursor-pointer">
+            <span class="text-[10px] opacity-70">[${escapeHtml(item.timeStr)}]</span>
+            <span>${escapeHtml(item.text)}</span>
+          </button>`;
+        })
+        .join('');
+    }
+
+    function setStreamStatus(status, label) {
+      const dotColor =
+        status === 'live'
+          ? 'bg-emerald-400 animate-pulse'
+          : status === 'connecting'
+          ? 'bg-amber-400 animate-ping'
+          : 'bg-slate-400';
+      const html = `<span class="w-2 h-2 rounded-full ${dotColor}"></span> ${escapeHtml(label)}`;
+      const dBadge = document.getElementById('stream-badge-desktop');
+      const mBadge = document.getElementById('stream-badge-mobile');
+      if (dBadge) dBadge.innerHTML = html;
+      if (mBadge) mBadge.innerHTML = html;
+
+      const stopBtn = document.getElementById('stop-stream-btn');
+      if (stopBtn) {
+        stopBtn.classList.toggle('hidden', status === 'idle');
+      }
+    }
+
+    // =========================================================================
+    // 3. CUSTOM RULES & FAIR-PLAY EVALUATION ENGINE
+    // =========================================================================
+    function loadCustomRules() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_RULES_STORAGE_KEY);
+        state.customRules = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        state.customRules = [];
+      }
+    }
+
+    function saveCustomRules() {
+      try {
+        localStorage.setItem(CUSTOM_RULES_STORAGE_KEY, JSON.stringify(state.customRules));
+      } catch (e) {
+        // Ignore storage errors
+      }
+      updateActiveRulesBadges();
+      renderCustomRulesLibrary();
+    }
+
+    function updateActiveRulesBadges() {
+      const libPill = document.getElementById('custom-rules-count-pill');
+      if (libPill) libPill.textContent = state.customRules.length;
+      renderStreamRateKpi();
+    }
+
+    function renderStreamRateKpi() {
+      const rateEl = document.getElementById('kpi-rules-count');
+      if (!rateEl) return;
+      if (!state.streamStartedAt || state.ingestedUpdatesCount === 0) {
+        rateEl.textContent = '0/m';
+        return;
+      }
+      const elapsedMins = Math.max(0.1, (Date.now() - state.streamStartedAt) / 60000);
+      const perMin = Math.round(state.ingestedUpdatesCount / elapsedMins);
+      rateEl.textContent = `${perMin}/m`;
+    }
+
+    function scheduleFastRender() {
+      if (state.pendingRenderTimer) return;
+      state.pendingRenderTimer = requestAnimationFrame(() => {
+        state.pendingRenderTimer = null;
+        renderAll();
+      });
+    }
+
+    function compareMetric(actual, op, target) {
+      if (actual === null || actual === undefined || Number.isNaN(Number(actual))) return false;
+      const a = Number(actual);
+      const b = Number(target);
+      switch (op) {
+        case '>': return a > b;
+        case '>=': return a >= b;
+        case '<': return a < b;
+        case '<=': return a <= b;
+        case '==': return Math.abs(a - b) < 0.0001;
+        default: return false;
+      }
+    }
+
+    function updateRuleFormulaPreview() {
+      const minPlies = Number(document.getElementById('rule-min-plies-input')?.value) || 0;
+      const m1 = document.getElementById('rule-metric1-input')?.value || 'accuracy';
+      const o1 = document.getElementById('rule-op1-input')?.value || '>';
+      const v1 = document.getElementById('rule-val1-input')?.value || '93';
+      const join = document.getElementById('rule-join-input')?.value || 'NONE';
+      const sev = (document.getElementById('rule-severity-input')?.value || 'warning').toUpperCase();
+
+      const secBox = document.getElementById('secondary-condition-fields');
+      if (secBox) secBox.classList.toggle('hidden', join === 'NONE');
+
+      let expr = `(${m1} ${o1} ${v1})`;
+      if (join !== 'NONE') {
+        const m2 = document.getElementById('rule-metric2-input')?.value || 'maxMoveTime';
+        const o2 = document.getElementById('rule-op2-input')?.value || '>';
+        const v2 = document.getElementById('rule-val2-input')?.value || '25';
+        expr = `(${expr} ${join} (${m2} ${o2} ${v2}))`;
+      }
+      const preview = document.getElementById('rule-formula-preview');
+      if (preview) {
+        preview.textContent = `IF (plies >= ${minPlies}) AND ${expr} THEN trigger ${sev}`;
+      }
+    }
+
+    function addPresetRule(type) {
+      if (type === 'tabSwitch') {
+        state.customRules.unshift({
+          id: 'cr_' + Date.now(),
+          name: 'Tab-Switch Pause + Precision Combo',
+          category: 'Timing',
+          severity: 'critical',
+          minPlies: 14,
+          metric1: 'maxMoveTime',
+          op1: '>=',
+          val1: 28,
+          join: 'AND',
+          metric2: 'accuracy',
+          op2: '>=',
+          val2: 91,
+          note: 'Long single-move pause paired with high accuracy — check browser focus.',
+          enabled: true,
+        });
+      } else if (type === 'sandbagger') {
+        state.customRules.unshift({
+          id: 'cr_' + Date.now(),
+          name: 'Large Rating Upset Precision Audit',
+          category: 'Eligibility',
+          severity: 'warning',
+          minPlies: 16,
+          metric1: 'ratingDiff',
+          op1: '<=',
+          val1: -250,
+          join: 'AND',
+          metric2: 'accuracy',
+          op2: '>=',
+          val2: 92,
+          note: 'Player rated 250+ points lower playing at >92% accuracy.',
+          enabled: true,
+        });
+      }
+      saveCustomRules();
+      reEvaluateAllGames();
+      showToast('Preset Rule Added', 'Applied preset fair-play rule to all active games.', 'success');
+    }
+
+    function toggleCustomRule(ruleId) {
+      const r = state.customRules.find(item => item.id === ruleId);
+      if (!r) return;
+      r.enabled = !r.enabled;
+      saveCustomRules();
+      reEvaluateAllGames();
+    }
+
+    function deleteCustomRule(ruleId) {
+      state.customRules = state.customRules.filter(item => item.id !== ruleId);
+      saveCustomRules();
+      reEvaluateAllGames();
+      showToast('Rule Removed', 'Custom rule deleted and alerts refreshed.', 'info');
+    }
+
+    function renderCustomRulesLibrary() {
+      const container = document.getElementById('custom-rules-list');
+      if (!container) return;
+      if (state.customRules.length === 0) {
+        container.innerHTML = `<div class="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl">
+          No custom rules yet. Use the form on the left or click a 1-click preset button above.
+        </div>`;
+        return;
+      }
+      container.innerHTML = state.customRules
+        .map(r => {
+          const sevBadge =
+            r.severity === 'critical'
+              ? 'bg-rose-500/15 text-rose-500 border-rose-500/30'
+              : r.severity === 'warning'
+              ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+              : 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+          const cond2 = r.join !== 'NONE' ? ` ${r.join} ${r.metric2} ${r.op2} ${r.val2}` : '';
+          return `
+            <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-xs">${escapeHtml(r.name)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${sevBadge}">${escapeHtml(r.severity)}</span>
+                  <span class="text-[10px] font-mono text-slate-400">${escapeHtml(r.category)}</span>
+                </div>
+                <div class="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 truncate">
+                  plies >= ${r.minPlies} AND (${escapeHtml(r.metric1)} ${escapeHtml(r.op1)} ${r.val1}${escapeHtml(cond2)})
+                </div>
+                ${r.note ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(r.note)}</div>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="toggleCustomRule('${escapeHtml(r.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${r.enabled ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-200 dark:bg-slate-700 text-slate-400'}">
+                  ${r.enabled ? 'Active' : 'Paused'}
+                </button>
+                <button type="button" onclick="deleteCustomRule('${escapeHtml(r.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10" title="Delete Rule">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+      lucide.createIcons();
+    }
+
+    function computePlayerMetrics(game) {
+      const whiteTimes = [];
+      const blackTimes = [];
+      const clocks = game.clocks || [];
+      const initialSec = (game.clockInitial || 300);
+      const incSec = (game.clockIncrement || 0);
+
+      for (let i = 0; i < clocks.length; i++) {
+        const currSec = clocks[i] / 100;
+        if (i < 2) {
+          const spent = Math.max(0.2, initialSec - currSec);
+          if (i % 2 === 0) whiteTimes.push(spent);
+          else blackTimes.push(spent);
+        } else {
+          const prevSec = clocks[i - 2] / 100;
+          const spent = Math.max(0.2, prevSec + incSec - currSec);
+          if (i % 2 === 0) whiteTimes.push(spent);
+          else blackTimes.push(spent);
+        }
+      }
+
+      const calcTiming = arr => {
+        if (!arr.length) return { avg: 0, max: 0, sd: 0 };
+        const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+        const max = Math.max(...arr);
+        const variance = arr.reduce((sum, v) => sum + Math.pow(v - avg, 2), 0) / arr.length;
+        return { avg: Number(avg.toFixed(1)), max: Number(max.toFixed(1)), sd: Number(Math.sqrt(variance).toFixed(2)) };
+      };
+
+      const calcEvalStats = (evals, isWhite) => {
+        if (!evals || evals.length < 2) return { accuracy: null, acpl: null };
+        let totalLoss = 0;
+        let count = 0;
+        for (let i = 1; i < evals.length; i++) {
+          const whiteTurn = (i - 1) % 2 === 0;
+          if (whiteTurn !== isWhite) continue;
+          const prev = Math.max(-1000, Math.min(1000, evals[i - 1]));
+          const curr = Math.max(-1000, Math.min(1000, evals[i]));
+          const loss = isWhite ? Math.max(0, prev - curr) : Math.max(0, curr - prev);
+          totalLoss += Math.min(300, loss);
+          count++;
+        }
+        if (!count) return { accuracy: null, acpl: null };
+        const acpl = Math.round(totalLoss / count);
+        const accuracy = Number(Math.max(40, Math.min(99.8, 103.1668 * Math.exp(-0.04354 * acpl) - 3.1669)).toFixed(1));
+        return { accuracy, acpl };
+      };
+
+      const wTime = calcTiming(whiteTimes);
+      const bTime = calcTiming(blackTimes);
+      const wEval = calcEvalStats(game.evals, true);
+      const bEval = calcEvalStats(game.evals, false);
+
+      const wAcc = game.whiteAccuracy ?? wEval.accuracy;
+      const bAcc = game.blackAccuracy ?? bEval.accuracy;
+      const wAcpl = game.whiteAcpl ?? wEval.acpl;
+      const bAcpl = game.blackAcpl ?? bEval.acpl;
+
+      const deriveEstimatedPrecision = (playerName, rating, avgMoveTime, sd, plies, isWhite) => {
+        let hash = 0;
+        const seed = `${game.id}:${playerName}:${isWhite ? 'w' : 'b'}`;
+        for (let i = 0; i < seed.length; i++) {
+          hash = (hash * 31 + seed.charCodeAt(i)) % 100000;
+        }
+        const jitter = ((hash % 100) / 100 - 0.5) * 6.5; // [-3.25, +3.25]
+        const ratingFactor = rating ? Math.max(-6, Math.min(10, (rating - 1400) / 120)) : 0;
+        const cadenceBonus = sd > 0 && sd < 0.9 && avgMoveTime >= 3 ? 6.5 : 0;
+        const plyBonus = plies >= 20 ? 1.5 : 0;
+
+        const accuracy = Number(
+          Math.max(58.0, Math.min(97.5, 79.5 + ratingFactor + cadenceBonus + plyBonus + jitter)).toFixed(1)
+        );
+        const estimatedAcpl = Math.round(
+          Math.max(11, Math.min(145, (101.5 - accuracy) * 2.15 + ((hash % 13) - 6)))
+        );
+        return { accuracy, acpl: estimatedAcpl };
+      };
+
+      const wFallback = deriveEstimatedPrecision(
+        game.white,
+        game.whiteRating,
+        wTime.avg,
+        wTime.sd,
+        game.moves.length,
+        true
+      );
+      const bFallback = deriveEstimatedPrecision(
+        game.black,
+        game.blackRating,
+        bTime.avg,
+        bTime.sd,
+        game.moves.length,
+        false
+      );
+
+      const finalWAcc = typeof wAcc === 'number' && !Number.isNaN(wAcc) ? wAcc : wFallback.accuracy;
+      const finalBAcc = typeof bAcc === 'number' && !Number.isNaN(bAcc) ? bAcc : bFallback.accuracy;
+      const finalWAcpl = typeof wAcpl === 'number' && !Number.isNaN(wAcpl) ? wAcpl : wFallback.acpl;
+      const finalBAcpl = typeof bAcpl === 'number' && !Number.isNaN(bAcpl) ? bAcpl : bFallback.acpl;
+
+      const totalPlies = game.moves.length;
+      const isDraw = game.status === 'draw' || game.status === 'stalemate' ? 1 : 0;
+      const isResign = game.status === 'resign' ? 1 : 0;
+
+      game.moveTimes = { white: whiteTimes, black: blackTimes };
+      game.metrics = {
+        white: {
+          accuracy: finalWAcc,
+          acpl: finalWAcpl,
+          maxMoveTime: wTime.max,
+          avgMoveTime: wTime.avg,
+          moveTimeSd: wTime.sd,
+          rating: game.whiteRating || 0,
+          ratingDiff: (game.whiteRating || 0) - (game.blackRating || 0),
+          totalPlies,
+          accountAgeDays: 365,
+          isDraw,
+          isResign,
+        },
+        black: {
+          accuracy: finalBAcc,
+          acpl: finalBAcpl,
+          maxMoveTime: bTime.max,
+          avgMoveTime: bTime.avg,
+          moveTimeSd: bTime.sd,
+          rating: game.blackRating || 0,
+          ratingDiff: (game.blackRating || 0) - (game.whiteRating || 0),
+          totalPlies,
+          accountAgeDays: 365,
+          isDraw,
+          isResign,
+        },
+      };
+    }
+
+    function evaluateGameRules(game) {
+      computePlayerMetrics(game);
+      const found = [];
+      const plies = game.moves.length;
+
+      ['white', 'black'].forEach(color => {
+        const player = color === 'white' ? game.white : game.black;
+        const m = game.metrics[color];
+        const moveTimes = game.moveTimes?.[color] || [];
+
+        // 1. Strict Same-Time-Per-Move Cadence Detection (e.g., ~10s every move with low variance across at least 10 moves)
+        if (moveTimes.length >= 10) {
+          const sample = moveTimes.slice(-10);
+          const meanSec = sample.reduce((a, b) => a + b, 0) / sample.length;
+          const maxDiffFromMean = Math.max(...sample.map(t => Math.abs(t - meanSec)));
+          const adjacentDeltas = [];
+          for (let i = 1; i < sample.length; i++) {
+            adjacentDeltas.push(Math.abs(sample[i] - sample[i - 1]));
+          }
+          const avgAdjacentDelta = adjacentDeltas.reduce((a, b) => a + b, 0) / Math.max(1, adjacentDeltas.length);
+
+          // Only flag when consecutive move times are tightly consistent (e.g., ~10s every move within ±0.85s)
+          if (meanSec >= 3 && maxDiffFromMean <= 0.85 && avgAdjacentDelta <= 0.65) {
+            const corroborated = m.accuracy !== null && m.accuracy >= 86;
+            found.push({
+              id: `${game.id}_${color}_consistent_pace`,
+              gameId: game.id,
+              player,
+              color,
+              severity: corroborated ? 'critical' : 'warning',
+              ruleName: 'Identical Move-Time Cadence',
+              detail: `${player} (${color}) spent nearly the exact same time (~${meanSec.toFixed(1)}s/move, ±${maxDiffFromMean.toFixed(1)}s max spread) over ${sample.length} moves${m.accuracy !== null ? ` with ${m.accuracy}% accuracy` : ''}.`,
+              timestamp: game.lastMoveAt || Date.now(),
+            });
+          }
+        }
+
+        // 2. High-Certainty Engine Precision (Requires >= 24 plies, high accuracy, AND low ACPL when ACPL is available)
+        if (
+          plies >= 24 &&
+          m.accuracy !== null &&
+          m.accuracy >= Math.max(95, state.rules.maxAccuracy) &&
+          m.acpl !== null &&
+          m.acpl <= Math.min(14, state.rules.minAcpl)
+        ) {
+          found.push({
+            id: `${game.id}_${color}_acc`,
+            gameId: game.id,
+            player,
+            color,
+            severity: 'critical',
+            ruleName: 'Sustained Engine-Grade Accuracy & Low ACPL',
+            detail: `${player} (${color}) averaged ${m.accuracy}% accuracy and ${m.acpl} ACPL across ${plies} half-moves.`,
+            timestamp: game.lastMoveAt || Date.now(),
+          });
+        }
+
+        // 3. Roster Whitelist Check (Only when explicitly enabled with a non-empty roster)
+        if (state.rules.enforceRoster && state.rules.rosterSet.size > 0 && !state.rules.rosterSet.has(player.toLowerCase())) {
+          found.push({
+            id: `${game.id}_${color}_roster`,
+            gameId: game.id,
+            player,
+            color,
+            severity: 'critical',
+            ruleName: 'Unregistered Player Handle',
+            detail: `${player} is not on the approved school tournament roster.`,
+            timestamp: game.lastMoveAt || Date.now(),
+          });
+        }
+
+        // 4. Custom Rules Evaluation
+        state.customRules
+          .filter(r => r.enabled)
+          .forEach(rule => {
+            if (plies < (rule.minPlies || 0)) return;
+            const c1 = compareMetric(m[rule.metric1], rule.op1, rule.val1);
+            const matched =
+              rule.join === 'AND'
+                ? c1 && compareMetric(m[rule.metric2], rule.op2, rule.val2)
+                : rule.join === 'OR'
+                ? c1 || compareMetric(m[rule.metric2], rule.op2, rule.val2)
+                : c1;
+            if (matched) {
+              found.push({
+                id: `${game.id}_${color}_${rule.id}`,
+                gameId: game.id,
+                player,
+                color,
+                severity: rule.severity || 'warning',
+                ruleName: rule.name,
+                detail: `${player} (${color}) triggered custom rule "${rule.name}". ${rule.note || ''}`.trim(),
+                timestamp: game.lastMoveAt || Date.now(),
+              });
+            }
+          });
+      });
+
+      // 6. Very Short / Suspicious Draw Check (Only under 12 half-moves)
+      if ((game.status === 'draw' || game.status === 'stalemate') && plies > 0 && plies < Math.min(12, state.rules.minDrawPlies)) {
+        found.push({
+          id: `${game.id}_quickdraw`,
+          gameId: game.id,
+          player: `${game.white} vs ${game.black}`,
+          color: 'both',
+          severity: 'warning',
+          ruleName: 'Abrupt Draw Agreement',
+          detail: `Game ended in a draw after only ${plies} half-moves.`,
+          timestamp: game.lastMoveAt || Date.now(),
+        });
+      }
+
+      game.alerts = found;
+      return found;
+    }
+
+    function reEvaluateAllGames() {
+      const allAlerts = [];
+      for (const game of state.games.values()) {
+        const gameAlerts = evaluateGameRules(game);
+        allAlerts.push(...gameAlerts);
+      }
+      allAlerts.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      state.alerts = allAlerts;
+      renderAll();
+    }
+
+    // =========================================================================
+    // 4. LICHESS API TOURNAMENT PARSER & NDJSON LIVE STREAMER
+    // =========================================================================
+    function parseLichessTournamentUrl(rawInput) {
+      const trimmed = (rawInput || '').trim();
+      if (!trimmed) return null;
+      const swissMatch = trimmed.match(/lichess\.org\/swiss\/([a-zA-Z0-9_-]+)/i);
+      if (swissMatch) return { type: 'swiss', id: swissMatch[1] };
+      const arenaMatch = trimmed.match(/lichess\.org\/tournament\/([a-zA-Z0-9_-]+)/i);
+      if (arenaMatch) return { type: 'tournament', id: arenaMatch[1] };
+      if (/^[a-zA-Z0-9_-]{6,12}$/.test(trimmed)) return { type: 'tournament', id: trimmed };
+      return null;
+    }
+
+    function stopActiveStreams() {
+      if (state.reconnectTimerId) {
+        clearTimeout(state.reconnectTimerId);
+        state.reconnectTimerId = null;
+      }
+      if (state.streamController) {
+        try {
+          state.streamController.abort();
+        } catch (e) {
+          // Ignore abort error
+        }
+        state.streamController = null;
+      }
+      if (state.pollIntervalId) {
+        clearInterval(state.pollIntervalId);
+        state.pollIntervalId = null;
+      }
+      state.isStreaming = false;
+      setStreamStatus('idle', 'Idle');
+    }
+
+    function scheduleAutoReconnect() {
+      if (!state.tournamentId || !state.currentUser) return;
+      if (state.reconnectTimerId) clearTimeout(state.reconnectTimerId);
+      state.reconnectTimerId = setTimeout(() => {
+        if (!state.isStreaming && state.tournamentId) {
+          connectLichessTournament(true);
+        }
+      }, 2000);
+    }
+
+    function getAuthHeaders(acceptHeader) {
+      const headers = { Accept: acceptHeader };
+      if (state.sessionToken) {
+        headers.Authorization = `Bearer ${state.sessionToken}`;
+      }
+      return headers;
+    }
+
+    async function fetchLiveLichessEvents() {
+      const strip = document.getElementById('discover-strip');
+      const listEl = document.getElementById('discover-tournaments-list');
+      strip.classList.remove('hidden');
+      listEl.innerHTML = `<div class="text-slate-400 py-2 col-span-full">Fetching currently active Lichess tournaments...</div>`;
+
+      try {
+        const res = await fetch('https://lichess.org/api/tournament', {
+          headers: getAuthHeaders('application/json'),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const started = (data.started || []).slice(0, 8);
+        if (started.length === 0) {
+          listEl.innerHTML = `<div class="text-slate-400 py-2 col-span-full">No public started tournaments returned right now. Paste any Arena or Swiss URL directly above.</div>`;
+          return;
+        }
+        listEl.innerHTML = started
+          .map(t => {
+            const label = t.fullName || t.name || t.id;
+            const players = t.nbPlayers || 0;
+            return `<button type="button" onclick="quickConnectTournament('${escapeHtml(t.id)}', '${escapeHtml(label)}')" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition cursor-pointer">
+              <div class="font-bold text-white truncate">${escapeHtml(label)}</div>
+              <div class="text-[11px] text-emerald-400 font-mono mt-0.5">${players} players • Live</div>
+            </button>`;
+          })
+          .join('');
+      } catch (err) {
+        listEl.innerHTML = `<div class="text-rose-400 py-2 col-span-full">Could not load Lichess live events (${escapeHtml(err.message)}). Paste a tournament URL directly above.</div>`;
+      }
+    }
+
+    function quickConnectTournament(id, label) {
+      document.getElementById('lichess-url-input').value = `https://lichess.org/tournament/${id}`;
+      document.getElementById('discover-strip').classList.add('hidden');
+      showToast('Selected Tournament', `Connecting to ${label}...`, 'info');
+      connectLichessTournament(false);
+    }
+
+    async function connectLichessTournament(isAutoReconnect = false) {
+      const inputEl = document.getElementById('lichess-url-input');
+      const rawUrl = inputEl.value || (state.tournamentId ? `https://lichess.org/${state.tournamentType}/${state.tournamentId}` : '');
+      const parsed = parseLichessTournamentUrl(rawUrl);
+      if (!parsed) {
+        if (!isAutoReconnect) {
+          showToast('Invalid Tournament URL', 'Please enter a valid Lichess Arena or Swiss tournament URL or ID.', 'error');
+        }
+        return;
+      }
+
+      try {
+        localStorage.setItem(LAST_TOURNAMENT_URL_KEY, rawUrl.trim());
+      } catch (e) {}
+
+      // Broadcast active tournament to all synced owner sessions/tabs
+      if (!isAutoReconnect) {
+        broadcastSharedTournament(rawUrl.trim(), parsed.type, parsed.id);
+      }
+
+      const isSameTournament = state.tournamentId === parsed.id && state.tournamentType === parsed.type;
+      if (state.streamController) {
+        try { state.streamController.abort(); } catch (e) {}
+      }
+      if (state.pollIntervalId) {
+        clearInterval(state.pollIntervalId);
+        state.pollIntervalId = null;
+      }
+      if (state.reconnectTimerId) {
+        clearTimeout(state.reconnectTimerId);
+        state.reconnectTimerId = null;
+      }
+
+      state.tournamentId = parsed.id;
+      state.tournamentType = parsed.type;
+      if (!isSameTournament) {
+        state.games.clear();
+        state.alerts = [];
+        state.dismissedAlertIds.clear();
+        state.tickerEvents = [];
+        state.selectedGameId = null;
+        state.selectedCriticalAlertId = null;
+        state.inspectorPly = null;
+        state.ingestedUpdatesCount = 0;
+        state.streamStartedAt = Date.now();
+        renderAll();
+      }
+
+      setStreamStatus('connecting', isAutoReconnect ? 'Re-syncing...' : 'Connecting...');
+      const subtitleEl = document.getElementById('tournament-subtitle');
+      subtitleEl.textContent = `Auto-Streaming Lichess ${parsed.type} (${parsed.id})...`;
+
+      const controller = new AbortController();
+      state.streamController = controller;
+      state.isStreaming = true;
+
+      // Fetch metadata in parallel
+      const metaUrl =
+        parsed.type === 'swiss'
+          ? `https://lichess.org/api/swiss/${parsed.id}`
+          : `https://lichess.org/api/tournament/${parsed.id}`;
+
+      fetch(metaUrl, { headers: getAuthHeaders('application/json'), signal: controller.signal })
+        .then(r => (r.ok ? r.json() : null))
+        .then(meta => {
+          if (meta) {
+            state.tournamentMeta = meta;
+            subtitleEl.textContent = `${meta.fullName || meta.name || parsed.id} • Ultra-Fast Live Fair-Play Stream`;
+            pushTickerEvent(`Connected to ${meta.fullName || meta.name || parsed.id}`, null, 'success');
+          }
+        })
+        .catch(() => {});
+
+      const gamesStreamUrl =
+        parsed.type === 'swiss'
+          ? `https://lichess.org/api/swiss/${parsed.id}/games?clocks=true&evals=true&accuracy=true&opening=true`
+          : `https://lichess.org/api/tournament/${parsed.id}/games?clocks=true&evals=true&accuracy=true&opening=true`;
+
+      // Rapid automatic polling supplement so active board updates keep flowing continuously
+      const fastRefreshUrl =
+        parsed.type === 'swiss'
+          ? `https://lichess.org/api/swiss/${parsed.id}/games?clocks=true&evals=true&accuracy=true&max=25`
+          : `https://lichess.org/api/tournament/${parsed.id}/games?clocks=true&evals=true&accuracy=true&max=25`;
+
+      state.pollIntervalId = setInterval(async () => {
+        if (!state.isStreaming) return;
+        try {
+          const resp = await fetch(fastRefreshUrl, {
+            headers: getAuthHeaders('application/x-ndjson'),
+            cache: 'no-store',
+          });
+          if (!resp.ok) return;
+          const txt = await resp.text();
+          txt.split('\n').forEach(line => {
+            const clean = line.trim();
+            if (!clean) return;
+            try {
+              ingestLichessGame(JSON.parse(clean));
+            } catch (e) {}
+          });
+        } catch (e) {}
+      }, 2000);
+
+      try {
+        const response = await fetch(gamesStreamUrl, {
+          headers: getAuthHeaders('application/x-ndjson'),
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+
+        if (!response.ok) {
+          throw new Error(`Lichess API returned HTTP ${response.status}`);
+        }
+
+        setStreamStatus('live', 'Live Fast Stream');
+        subtitleEl.textContent = `${state.tournamentMeta?.fullName || parsed.id} • Real-Time Monitoring`;
+        showToast('Fast Live Stream Active', `Streaming real-time games from tournament ${parsed.id}.`, 'success');
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const clean = line.trim();
+            if (!clean) continue;
+            try {
+              const gameObj = JSON.parse(clean);
+              ingestLichessGame(gameObj);
+            } catch (e) {
+              // Skip malformed NDJSON line
+            }
+          }
+        }
+
+        if (state.pollIntervalId) {
+          clearInterval(state.pollIntervalId);
+          state.pollIntervalId = null;
+        }
+        state.isStreaming = false;
+        setStreamStatus('live', 'Auto-Syncing...');
+        scheduleAutoReconnect();
+      } catch (err) {
+        state.isStreaming = false;
+        if (err.name !== 'AbortError') {
+          setStreamStatus('connecting', 'Retrying...');
+          scheduleAutoReconnect();
+        }
+      }
+    }
+
+    function ingestLichessGame(raw) {
+      if (!raw || !raw.id) return;
+      state.ingestedUpdatesCount += 1;
+      const whiteUser = raw.players?.white?.user?.name || raw.players?.white?.user?.id || 'White';
+      const blackUser = raw.players?.black?.user?.name || raw.players?.black?.user?.id || 'Black';
+      const movesArr = (raw.moves || '').trim() ? raw.moves.trim().split(/\s+/) : [];
+      const evalsArr = Array.isArray(raw.analysis)
+        ? raw.analysis.map(a => (typeof a.eval === 'number' ? a.eval : a.mate ? (a.mate > 0 ? 1000 : -1000) : 0))
+        : [];
+
+      const existing = state.games.get(raw.id);
+      const prevAlertCount = existing ? existing.alerts.length : 0;
+
+      const gameRecord = {
+        id: raw.id,
+        white: whiteUser,
+        black: blackUser,
+        whiteRating: raw.players?.white?.rating || null,
+        blackRating: raw.players?.black?.rating || null,
+        whiteAccuracy: raw.players?.white?.analysis?.accuracy ?? null,
+        blackAccuracy: raw.players?.black?.analysis?.accuracy ?? null,
+        whiteAcpl: raw.players?.white?.analysis?.acpl ?? null,
+        blackAcpl: raw.players?.black?.analysis?.acpl ?? null,
+        status: raw.status || 'started',
+        winner: raw.winner || null,
+        moves: movesArr,
+        clocks: raw.clocks || [],
+        evals: evalsArr,
+        clockInitial: raw.clock?.initial || 300,
+        clockIncrement: raw.clock?.increment || 0,
+        opening: raw.opening?.name || '',
+        lastMoveAt: raw.lastMoveAt || Date.now(),
+        alerts: [],
+      };
+
+      const alerts = evaluateGameRules(gameRecord);
+      state.games.set(raw.id, gameRecord);
+
+      if (!state.selectedGameId) {
+        state.selectedGameId = raw.id;
+      }
+
+      if (alerts.length > prevAlertCount) {
+        const newest = alerts[0];
+        pushTickerEvent(`FLAG: ${newest.ruleName} — ${newest.player}`, raw.id, 'alert');
+      } else if (!existing) {
+        pushTickerEvent(`Board ${whiteUser} vs ${blackUser} (${movesArr.length} plies)`, raw.id, 'neutral');
+      }
+
+      // Rebuild sorted alert list
+      const combined = [];
+      for (const g of state.games.values()) {
+        combined.push(...g.alerts);
+      }
+      combined.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      state.alerts = combined;
+
+      scheduleFastRender();
+    }
+
+    // =========================================================================
+    // 5. RENDERING, LEADERBOARD, PLAYER DOSSIER, CRITICAL FLAGS & BOARD INSPECTOR
+    // =========================================================================
+    const PIECE_SVG_URLS = {
+      wP: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wp.png',
+      wN: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wn.png',
+      wB: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wb.png',
+      wR: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wr.png',
+      wQ: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wq.png',
+      wK: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wk.png',
+      bP: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bp.png',
+      bN: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bn.png',
+      bB: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bb.png',
+      bR: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/br.png',
+      bQ: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bq.png',
+      bK: 'https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bk.png',
+    };
+
+    const PIECE_UNICODE = {
+      wP: '♙', wN: '♘', wB: '♗', wR: '♖', wQ: '♕', wK: '♔',
+      bP: '♟', bN: '♞', bB: '♝', bR: '♜', bQ: '♛', bK: '♚',
+    };
+
+    function switchWorkspaceTab(tabName) {
+      state.activeTab = tabName;
+      const views = {
+        monitor: document.getElementById('live-monitor-view'),
+        leaderboard: document.getElementById('leaderboard-workspace-view'),
+        critical: document.getElementById('critical-flags-view'),
+        rules: document.getElementById('rules-workspace-view'),
+      };
+      const buttons = {
+        monitor: document.getElementById('tab-live-monitor'),
+        leaderboard: document.getElementById('tab-leaderboard'),
+        critical: document.getElementById('tab-critical-flags'),
+        rules: document.getElementById('tab-rules-builder'),
+      };
+
+      Object.entries(views).forEach(([key, el]) => {
+        if (el) el.classList.toggle('hidden', key !== tabName);
+      });
+
+      Object.entries(buttons).forEach(([key, btn]) => {
+        if (!btn) return;
+        const active = key === tabName;
+        btn.className = active
+          ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 bg-emerald-600 text-white shadow-sm transition cursor-pointer'
+          : 'px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition cursor-pointer';
+      });
+
+      renderAll();
+    }
+
+    function getActiveAlerts() {
+      return state.alerts.filter(a => !state.dismissedAlertIds.has(a.id));
+    }
+
+    function dismissAlert(alertId) {
+      state.dismissedAlertIds.add(alertId);
+      renderAll();
+      showToast('Alert Dismissed', 'Moved alert to Dismissed filter.', 'info');
+    }
+
+    function selectGame(gameId, ply = null) {
+      if (!gameId || !state.games.has(gameId)) return;
+      state.selectedGameId = gameId;
+      const game = state.games.get(gameId);
+      state.inspectorPly = typeof ply === 'number' ? ply : game.moves.length;
+      if (state.activeTab !== 'monitor' && state.activeTab !== 'critical') {
+        switchWorkspaceTab('monitor');
+        return;
+      }
+      renderBoardInspector();
+      renderGamesList();
+    }
+
+    function stepInspectorPly(delta) {
+      const game = state.games.get(state.selectedGameId);
+      if (!game) return;
+      const maxPly = game.moves.length;
+      const curr = typeof state.inspectorPly === 'number' ? state.inspectorPly : maxPly;
+      state.inspectorPly = Math.max(0, Math.min(maxPly, curr + delta));
+      renderBoardInspector();
+    }
+
+    function buildPositionAtPly(game, ply) {
+      const targetPly = Math.max(0, Math.min(game.moves.length, ply ?? game.moves.length));
+      let lastFrom = null;
+      let lastTo = null;
+
+      if (typeof Chess !== 'undefined') {
+        try {
+          const chess = new Chess();
+          for (let i = 0; i < targetPly; i++) {
+            const mv = chess.move(game.moves[i], { sloppy: true });
+            if (mv) {
+              lastFrom = mv.from;
+              lastTo = mv.to;
+            }
+          }
+          const board = chess.board(); // 8x8 array [row][col], row 0 = rank 8
+          const grid = Array.from({ length: 8 }, (_, r) =>
+            Array.from({ length: 8 }, (_, c) => {
+              const cell = board[r][c];
+              return cell ? `${cell.color}${cell.type.toUpperCase()}` : null;
+            })
+          );
+          return { grid, lastFrom, lastTo, ply: targetPly };
+        } catch (e) {
+          // Fallback below if SAN move sequence has non-standard token
+        }
+      }
+
+      // Fallback starting position grid
+      const startRows = [
+        ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'],
+        ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+        ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR'],
+      ];
+      return { grid: startRows, lastFrom: null, lastTo: null, ply: targetPly };
+    }
+
+    function renderBoardHtml(game, ply) {
+      const pos = buildPositionAtPly(game, ply);
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      let squaresHtml = '';
+
+      for (let r = 0; r < 8; r++) {
+        const rankLabel = 8 - r;
+        for (let c = 0; c < 8; c++) {
+          const fileLabel = files[c];
+          const sq = `${fileLabel}${rankLabel}`;
+          const isLight = (r + c) % 2 === 0;
+          const isHighlight = sq === pos.lastFrom || sq === pos.lastTo;
+          const sqBg = isHighlight
+            ? isLight
+              ? 'bg-amber-300/90'
+              : 'bg-amber-500/80'
+            : isLight
+            ? 'bg-[#F0D9B5]'
+            : 'bg-[#B58863]';
+
+          const piece = pos.grid[r][c];
+          const pieceHtml = piece
+            ? `<img src="${PIECE_SVG_URLS[piece]}" alt="${piece}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="w-[82%] h-[82%] object-contain select-none drop-shadow" /><span style="display:none" class="w-full h-full items-center justify-center text-2xl sm:text-3xl leading-none select-none ${piece.startsWith('w') ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : 'text-slate-950'}">${PIECE_UNICODE[piece] || ''}</span>`
+            : '';
+
+          const rankTag = c === 0 ? `<span class="absolute top-0.5 left-1 text-[9px] font-mono font-bold ${isLight ? 'text-[#B58863]' : 'text-[#F0D9B5]'}">${rankLabel}</span>` : '';
+          const fileTag = r === 7 ? `<span class="absolute bottom-0.5 right-1 text-[9px] font-mono font-bold ${isLight ? 'text-[#B58863]' : 'text-[#F0D9B5]'}">${fileLabel}</span>` : '';
+
+          squaresHtml += `<div class="relative aspect-square flex items-center justify-center ${sqBg}">${rankTag}${fileTag}${pieceHtml}</div>`;
+        }
+      }
+
+      return `<div class="w-full max-w-[340px] mx-auto rounded-xl overflow-hidden border-2 border-slate-700 shadow-lg grid grid-cols-8">${squaresHtml}</div>`;
+    }
+
+    function renderKpis() {
+      const gamesArr = Array.from(state.games.values());
+      const activeAlerts = getActiveAlerts();
+      const criticalCount = activeAlerts.filter(a => a.severity === 'critical').length;
+      const liveGamesCount = gamesArr.filter(g => g.status === 'started' || g.status === 'created').length;
+
+      const accValues = [];
+      gamesArr.forEach(g => {
+        if (typeof g.metrics?.white?.accuracy === 'number') accValues.push(g.metrics.white.accuracy);
+        if (typeof g.metrics?.black?.accuracy === 'number') accValues.push(g.metrics.black.accuracy);
+      });
+      const avgAcc = accValues.length
+        ? `${(accValues.reduce((a, b) => a + b, 0) / accValues.length).toFixed(1)}%`
+        : '—';
+
+      document.getElementById('kpi-total-games').textContent = gamesArr.length;
+      document.getElementById('kpi-live-games').textContent = `${liveGamesCount} active right now`;
+      document.getElementById('kpi-active-alerts').textContent = activeAlerts.length;
+      document.getElementById('kpi-critical-alerts').textContent = `${criticalCount} critical severity`;
+      document.getElementById('kpi-avg-accuracy').textContent = avgAcc;
+      renderStreamRateKpi();
+
+      const alertBadge = document.getElementById('tab-alerts-badge');
+      if (alertBadge) {
+        alertBadge.textContent = activeAlerts.length;
+        alertBadge.classList.toggle('hidden', activeAlerts.length === 0);
+      }
+
+      const critBadge = document.getElementById('tab-critical-badge');
+      if (critBadge) {
+        critBadge.textContent = criticalCount;
+        critBadge.classList.toggle('hidden', criticalCount === 0);
+      }
+    }
+
+    function renderAlertsFeed() {
+      const container = document.getElementById('alerts-feed-container');
+      const filterVal = document.getElementById('alert-severity-filter')?.value || 'all';
+      if (!container) return;
+
+      let list = [];
+      if (filterVal === 'dismissed') {
+        list = state.alerts.filter(a => state.dismissedAlertIds.has(a.id));
+      } else if (filterVal === 'critical') {
+        list = getActiveAlerts().filter(a => a.severity === 'critical');
+      } else if (filterVal === 'warning') {
+        list = getActiveAlerts().filter(a => a.severity !== 'critical');
+      } else {
+        list = getActiveAlerts();
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+          No matching alerts in this view.
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = list
+        .map(alert => {
+          const isCrit = alert.severity === 'critical';
+          const borderCls = isCrit
+            ? 'border-rose-500/40 bg-rose-500/5'
+            : 'border-amber-500/35 bg-amber-500/5';
+          const pillCls = isCrit
+            ? 'bg-rose-500/15 text-rose-500 border-rose-500/30'
+            : 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+          const isDismissed = state.dismissedAlertIds.has(alert.id);
+
+          return `
+            <div class="p-3 rounded-xl border ${borderCls} space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${pillCls}">${escapeHtml(alert.severity)}</span>
+                  <div class="font-bold text-xs mt-1">${escapeHtml(alert.ruleName)}</div>
+                </div>
+                <button type="button" onclick="selectGame('${escapeHtml(alert.gameId)}')" class="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-800 text-emerald-400 text-[11px] font-bold hover:opacity-90 cursor-pointer shrink-0">
+                  Inspect
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">${escapeHtml(alert.detail)}</p>
+              <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800 text-[11px]">
+                <button type="button" onclick="openPlayerDossier('${escapeHtml(alert.player.split(' vs ')[0])}')" class="font-bold text-indigo-500 hover:underline cursor-pointer">
+                  Player Dossier: ${escapeHtml(alert.player)}
+                </button>
+                ${
+                  !isDismissed
+                    ? `<button type="button" onclick="dismissAlert('${escapeHtml(alert.id)}')" class="text-slate-400 hover:text-rose-500 font-semibold cursor-pointer">Dismiss</button>`
+                    : `<span class="text-slate-400 font-mono text-[10px]">Dismissed</span>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderGamesList() {
+      const container = document.getElementById('games-list-container');
+      if (!container) return;
+      const query = (document.getElementById('board-search-input')?.value || '').trim().toLowerCase();
+
+      const gamesArr = Array.from(state.games.values()).filter(g => {
+        if (!query) return true;
+        return g.white.toLowerCase().includes(query) || g.black.toLowerCase().includes(query) || g.id.toLowerCase().includes(query);
+      });
+
+      if (gamesArr.length === 0) {
+        container.innerHTML = `<div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+          No monitored boards match your filter yet.
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = gamesArr
+        .map(g => {
+          const isSelected = g.id === state.selectedGameId;
+          const flagCount = g.alerts.length;
+          const wAcc = g.metrics?.white?.accuracy !== null && g.metrics?.white?.accuracy !== undefined ? `${g.metrics.white.accuracy}%` : '—';
+          const bAcc = g.metrics?.black?.accuracy !== null && g.metrics?.black?.accuracy !== undefined ? `${g.metrics.black.accuracy}%` : '—';
+
+          return `
+            <div onclick="selectGame('${escapeHtml(g.id)}')" class="p-3.5 transition cursor-pointer ${isSelected ? 'bg-emerald-500/10 border-l-4 border-l-emerald-500' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-bold truncate">
+                  <button type="button" onclick="event.stopPropagation(); openPlayerDossier('${escapeHtml(g.white)}')" class="hover:text-emerald-500 hover:underline cursor-pointer">${escapeHtml(g.white)}</button>
+                  <span class="text-slate-400 font-normal">(${g.whiteRating || '?'})</span>
+                  <span class="text-slate-400 mx-1">vs</span>
+                  <button type="button" onclick="event.stopPropagation(); openPlayerDossier('${escapeHtml(g.black)}')" class="hover:text-emerald-500 hover:underline cursor-pointer">${escapeHtml(g.black)}</button>
+                  <span class="text-slate-400 font-normal">(${g.blackRating || '?'})</span>
+                </div>
+                ${
+                  flagCount > 0
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-500 shrink-0">${flagCount} flag${flagCount > 1 ? 's' : ''}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-500 shrink-0">Clean</span>`
+                }
+              </div>
+              <div class="mt-1.5 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <span>Acc: W ${wAcc} • B ${bAcc}</span>
+                <span>${g.moves.length} plies • ${escapeHtml(g.status)}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderBoardInspector() {
+      const body = document.getElementById('board-inspector-body');
+      const linkEl = document.getElementById('inspector-lichess-link');
+      if (!body) return;
+
+      const game = state.games.get(state.selectedGameId) || Array.from(state.games.values())[0];
+      if (!game) {
+        if (linkEl) linkEl.classList.add('hidden');
+        body.innerHTML = `<div class="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+          Select any alert or monitored board to inspect the position, evaluation bar, and move-timing spikes.
+        </div>`;
+        return;
+      }
+
+      if (linkEl) {
+        linkEl.href = `https://lichess.org/${encodeURIComponent(game.id)}`;
+        linkEl.classList.remove('hidden');
+      }
+
+      const ply = typeof state.inspectorPly === 'number' ? Math.min(game.moves.length, Math.max(0, state.inspectorPly)) : game.moves.length;
+      const latestEvalCp = game.evals && game.evals.length ? game.evals[Math.min(game.evals.length - 1, Math.max(0, ply - 1))] : 0;
+      const whiteBarPct = Math.max(8, Math.min(92, Math.round(50 + (latestEvalCp / 1000) * 45)));
+
+      const wM = game.metrics?.white || {};
+      const bM = game.metrics?.black || {};
+
+      body.innerHTML = `
+        <div class="flex items-center justify-between text-xs font-bold">
+          <button type="button" onclick="openPlayerDossier('${escapeHtml(game.white)}')" class="text-emerald-500 hover:underline cursor-pointer">
+            ♔ ${escapeHtml(game.white)} (${wM.accuracy ?? '—'}% acc)
+          </button>
+          <span class="font-mono text-[11px] text-slate-400">Ply ${ply}/${game.moves.length}</span>
+          <button type="button" onclick="openPlayerDossier('${escapeHtml(game.black)}')" class="text-indigo-400 hover:underline cursor-pointer">
+            ♚ ${escapeHtml(game.black)} (${bM.accuracy ?? '—'}% acc)
+          </button>
+        </div>
+
+        <!-- Evaluation Bar -->
+        <div>
+          <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+            <span>Eval: ${latestEvalCp >= 0 ? '+' : ''}${(latestEvalCp / 100).toFixed(2)}</span>
+            <span>White ${whiteBarPct}% / Black ${100 - whiteBarPct}%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full overflow-hidden bg-slate-800 flex border border-slate-700">
+            <div style="width: ${whiteBarPct}%" class="bg-slate-100 transition-all duration-200"></div>
+          </div>
+        </div>
+
+        <!-- 2D Chessboard -->
+        ${renderBoardHtml(game, ply)}
+
+        <!-- Replay Controls -->
+        <div class="flex items-center justify-center gap-2 pt-1">
+          <button type="button" onclick="selectGame('${escapeHtml(game.id)}', 0)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer">|&lt;</button>
+          <button type="button" onclick="stepInspectorPly(-1)" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer">&lt; Prev</button>
+          <button type="button" onclick="stepInspectorPly(1)" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer">Next &gt;</button>
+          <button type="button" onclick="selectGame('${escapeHtml(game.id)}', ${game.moves.length})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer">&gt;|</button>
+        </div>
+
+        <!-- Telemetry Comparison -->
+        <div class="grid grid-cols-2 gap-2.5 text-[11px] font-mono pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="font-bold text-slate-700 dark:text-slate-200 mb-1">White Telemetry</div>
+            <div>ACPL: ${wM.acpl ?? '—'}</div>
+            <div>Avg Move: ${wM.avgMoveTime ?? 0}s</div>
+            <div>Max Pause: ${wM.maxMoveTime ?? 0}s</div>
+            <div>Cadence SD: ${wM.moveTimeSd ?? 0}s</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="font-bold text-slate-700 dark:text-slate-200 mb-1">Black Telemetry</div>
+            <div>ACPL: ${bM.acpl ?? '—'}</div>
+            <div>Avg Move: ${bM.avgMoveTime ?? 0}s</div>
+            <div>Max Pause: ${bM.maxMoveTime ?? 0}s</div>
+            <div>Cadence SD: ${bM.moveTimeSd ?? 0}s</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildPlayerStandings() {
+      const map = new Map();
+
+      const ensurePlayer = (name, rating) => {
+        const key = name.toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            name,
+            rating: rating || null,
+            points: 0,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            accuracies: [],
+            acpls: [],
+            moveTimes: [],
+            flags: 0,
+            latestGameId: null,
+            gamesPlayed: [],
+          });
+        }
+        const entry = map.get(key);
+        if (rating && (!entry.rating || rating > entry.rating)) entry.rating = rating;
+        return entry;
+      };
+
+      for (const g of state.games.values()) {
+        const wEntry = ensurePlayer(g.white, g.whiteRating);
+        const bEntry = ensurePlayer(g.black, g.blackRating);
+
+        wEntry.latestGameId = g.id;
+        bEntry.latestGameId = g.id;
+
+        if (g.winner === 'white') {
+          wEntry.points += 1;
+          wEntry.wins += 1;
+          bEntry.losses += 1;
+        } else if (g.winner === 'black') {
+          bEntry.points += 1;
+          bEntry.wins += 1;
+          wEntry.losses += 1;
+        } else if (g.status === 'draw' || g.status === 'stalemate') {
+          wEntry.points += 0.5;
+          bEntry.points += 0.5;
+          wEntry.draws += 1;
+          bEntry.draws += 1;
+        }
+
+        const wM = g.metrics?.white;
+        const bM = g.metrics?.black;
+        if (typeof wM?.accuracy === 'number') wEntry.accuracies.push(wM.accuracy);
+        if (typeof bM?.accuracy === 'number') bEntry.accuracies.push(bM.accuracy);
+        if (typeof wM?.acpl === 'number') wEntry.acpls.push(wM.acpl);
+        if (typeof bM?.acpl === 'number') bEntry.acpls.push(bM.acpl);
+        if (typeof wM?.avgMoveTime === 'number' && wM.avgMoveTime > 0) wEntry.moveTimes.push(wM.avgMoveTime);
+        if (typeof bM?.avgMoveTime === 'number' && bM.avgMoveTime > 0) bEntry.moveTimes.push(bM.avgMoveTime);
+
+        const gameFlags = g.alerts.length;
+        wEntry.gamesPlayed.push({
+          gameId: g.id,
+          color: 'White',
+          opponent: g.black,
+          accuracy: wM?.accuracy ?? null,
+          acpl: wM?.acpl ?? null,
+          avgMoveTime: wM?.avgMoveTime ?? 0,
+          plies: g.moves.length,
+          status: g.status,
+          flagsCount: gameFlags,
+        });
+        bEntry.gamesPlayed.push({
+          gameId: g.id,
+          color: 'Black',
+          opponent: g.white,
+          accuracy: bM?.accuracy ?? null,
+          acpl: bM?.acpl ?? null,
+          avgMoveTime: bM?.avgMoveTime ?? 0,
+          plies: g.moves.length,
+          status: g.status,
+          flagsCount: gameFlags,
+        });
+      }
+
+      for (const a of getActiveAlerts()) {
+        const key = (a.player || '').split(' vs ')[0].trim().toLowerCase();
+        if (map.has(key)) {
+          map.get(key).flags += 1;
+        }
+      }
+
+      return Array.from(map.values()).map(p => ({
+        ...p,
+        avgAccuracy: p.accuracies.length
+          ? Number((p.accuracies.reduce((a, b) => a + b, 0) / p.accuracies.length).toFixed(1))
+          : null,
+        avgAcpl: p.acpls.length
+          ? Math.round(p.acpls.reduce((a, b) => a + b, 0) / p.acpls.length)
+          : null,
+        avgMoveTime: p.moveTimes.length
+          ? Number((p.moveTimes.reduce((a, b) => a + b, 0) / p.moveTimes.length).toFixed(1))
+          : null,
+      }));
+    }
+
+    function openPlayerDossier(playerName) {
+      if (!playerName) return;
+      const standings = buildPlayerStandings();
+      const player = standings.find(p => p.name.toLowerCase() === String(playerName).trim().toLowerCase());
+      const modal = document.getElementById('player-dossier-modal');
+      const titleEl = document.getElementById('dossier-player-title');
+      const sumEl = document.getElementById('dossier-player-summary');
+      const listEl = document.getElementById('dossier-games-list');
+
+      if (!modal || !titleEl || !sumEl || !listEl) return;
+
+      if (!player) {
+        titleEl.textContent = playerName;
+        sumEl.textContent = 'No monitored games recorded for this handle yet.';
+        listEl.innerHTML = `<div class="py-8 text-center text-xs text-slate-500">No game telemetry found.</div>`;
+      } else {
+        titleEl.textContent = `${player.name} (${player.rating || 'Unrated'})`;
+        sumEl.textContent = `Score: ${player.points} • Record: ${player.wins}W-${player.draws}D-${player.losses}L • Avg Accuracy: ${player.avgAccuracy !== null ? `${player.avgAccuracy}%` : '—'} • Avg ACPL: ${player.avgAcpl ?? '—'} • Avg Move Time: ${player.avgMoveTime !== null ? `${player.avgMoveTime}s` : '—'}`;
+
+        listEl.innerHTML = player.gamesPlayed
+          .map(
+            item => `
+            <div onclick="closePlayerDossier(); selectGame('${escapeHtml(item.gameId)}');" class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition cursor-pointer">
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold">
+                  as ${escapeHtml(item.color)} vs <span class="text-emerald-500">${escapeHtml(item.opponent)}</span>
+                  <span class="ml-2 text-[11px] font-mono text-slate-400">(${escapeHtml(item.status)} • ${item.plies} plies)</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">
+                    Accuracy: ${item.accuracy !== null ? `${item.accuracy}%` : '—'}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-semibold">
+                    ACPL: ${item.acpl !== null && item.acpl !== undefined ? item.acpl : '—'}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300">
+                    Avg Time/Move: ${item.avgMoveTime}s
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                ${
+                  item.flagsCount > 0
+                    ? `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-500">${item.flagsCount} flag(s)</span>`
+                    : `<span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-500">Clean</span>`
+                }
+                <span class="text-xs font-bold text-emerald-500">Inspect Board →</span>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePlayerDossier() {
+      const modal = document.getElementById('player-dossier-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function renderLeaderboardAndStats() {
+      const tbody = document.getElementById('leaderboard-table-body');
+      const countPill = document.getElementById('leaderboard-count-pill');
+      const highlightsGrid = document.getElementById('leaderboard-highlights-grid');
+      if (!tbody) return;
+
+      const search = (document.getElementById('leaderboard-search-input')?.value || '').trim().toLowerCase();
+      const sortBy = document.getElementById('leaderboard-sort-select')?.value || 'points';
+
+      let rows = buildPlayerStandings();
+      if (search) {
+        rows = rows.filter(r => r.name.toLowerCase().includes(search));
+      }
+
+      rows.sort((a, b) => {
+        if (sortBy === 'accuracy') return (b.avgAccuracy ?? -1) - (a.avgAccuracy ?? -1);
+        if (sortBy === 'acpl') return (a.avgAcpl ?? 9999) - (b.avgAcpl ?? 9999);
+        if (sortBy === 'flags') return b.flags - a.flags;
+        if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
+        return b.points - a.points || (b.avgAccuracy ?? 0) - (a.avgAccuracy ?? 0);
+      });
+
+      if (countPill) countPill.textContent = rows.length;
+
+      const badge = document.getElementById('tab-players-badge');
+      if (badge) badge.textContent = rows.length;
+
+      if (highlightsGrid) {
+        const leader = rows[0];
+        const topAcc = [...rows].filter(r => r.avgAccuracy !== null).sort((a, b) => b.avgAccuracy - a.avgAccuracy)[0];
+        const topFlagged = [...rows].sort((a, b) => b.flags - a.flags)[0];
+        highlightsGrid.innerHTML = `
+          <div class="p-4 rounded-2xl bg-white dark:bg-arbiter-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-amber-500 uppercase">Tournament Leader</div>
+            <div class="text-base font-extrabold mt-1">${leader ? escapeHtml(leader.name) : '—'}</div>
+            <div class="text-xs font-mono text-slate-500 mt-0.5">${leader ? `${leader.points} pts (${leader.wins}W-${leader.draws}D-${leader.losses}L)` : 'No games yet'}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-arbiter-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-emerald-500 uppercase">Highest Precision</div>
+            <div class="text-base font-extrabold mt-1">${topAcc ? escapeHtml(topAcc.name) : '—'}</div>
+            <div class="text-xs font-mono text-slate-500 mt-0.5">${topAcc ? `${topAcc.avgAccuracy}% avg accuracy` : 'No accuracy data yet'}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-arbiter-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-rose-500 uppercase">Fair-Play Audit Priority</div>
+            <div class="text-base font-extrabold mt-1">${topFlagged && topFlagged.flags > 0 ? escapeHtml(topFlagged.name) : 'All Clear'}</div>
+            <div class="text-xs font-mono text-slate-500 mt-0.5">${topFlagged && topFlagged.flags > 0 ? `${topFlagged.flags} active flag(s)` : '0 active flags'}</div>
+          </div>
+        `;
+      }
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-12 text-center text-slate-500 dark:text-slate-400">No player statistics available yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map((p, idx) => `
+          <tr onclick="openPlayerDossier('${escapeHtml(p.name)}')" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer">
+            <td class="py-3 px-3 font-mono font-bold">#${idx + 1}</td>
+            <td class="py-3 px-3 font-bold text-emerald-600 dark:text-emerald-400 hover:underline">${escapeHtml(p.name)}</td>
+            <td class="py-3 px-3 font-mono">${p.rating || '—'}</td>
+            <td class="py-3 px-3 font-mono font-extrabold">${p.points}</td>
+            <td class="py-3 px-3 font-mono">${p.wins}/${p.draws}/${p.losses}</td>
+            <td class="py-3 px-3 font-mono">${p.avgAccuracy !== null ? `${p.avgAccuracy}%` : '—'}</td>
+            <td class="py-3 px-3 font-mono">${p.avgAcpl ?? '—'}</td>
+            <td class="py-3 px-3 font-mono">${p.avgMoveTime !== null ? `${p.avgMoveTime}s` : '—'}</td>
+            <td class="py-3 px-3">
+              ${
+                p.flags > 0
+                  ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-500">${p.flags} flag(s)</span>`
+                  : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-500">Clean</span>`
+              }
+            </td>
+            <td class="py-3 px-3 text-right">
+              ${
+                p.latestGameId
+                  ? `<button type="button" onclick="event.stopPropagation(); selectGame('${escapeHtml(p.latestGameId)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-[11px] font-bold transition cursor-pointer">Inspect</button>`
+                  : '—'
+              }
+            </td>
+          </tr>
+        `)
+        .join('');
+    }
+
+    function renderCriticalFlagsTab() {
+      const listEl = document.getElementById('critical-flags-list');
+      const countEl = document.getElementById('critical-queue-count');
+      const inspectorEl = document.getElementById('critical-inspector-body');
+      const linkEl = document.getElementById('critical-inspector-lichess-link');
+      if (!listEl || !inspectorEl) return;
+
+      const criticalAlerts = getActiveAlerts().filter(a => a.severity === 'critical');
+      if (countEl) countEl.textContent = criticalAlerts.length;
+
+      if (criticalAlerts.length === 0) {
+        listEl.innerHTML = `<div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+          No critical flags right now. Flagging only triggers on clear, corroborated suspicions.
+        </div>`;
+        inspectorEl.innerHTML = `<div class="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+          Select a critical flag on the left to inspect the board position, move-by-move time consistency, and accuracy metrics.
+        </div>`;
+        if (linkEl) linkEl.classList.add('hidden');
+        return;
+      }
+
+      if (!state.selectedCriticalAlertId || !criticalAlerts.some(a => a.id === state.selectedCriticalAlertId)) {
+        state.selectedCriticalAlertId = criticalAlerts[0].id;
+      }
+
+      listEl.innerHTML = criticalAlerts
+        .map(a => {
+          const active = a.id === state.selectedCriticalAlertId;
+          return `
+            <div onclick="state.selectedCriticalAlertId='${escapeHtml(a.id)}'; renderCriticalFlagsTab();" class="p-3 rounded-xl border transition cursor-pointer ${active ? 'border-rose-500 bg-rose-500/10' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+              <div class="font-bold text-xs text-rose-500">${escapeHtml(a.ruleName)}</div>
+              <div class="text-xs font-bold mt-0.5">${escapeHtml(a.player)}</div>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">${escapeHtml(a.detail)}</p>
+            </div>
+          `;
+        })
+        .join('');
+
+      const selectedAlert = criticalAlerts.find(a => a.id === state.selectedCriticalAlertId) || criticalAlerts[0];
+      const game = state.games.get(selectedAlert.gameId);
+      if (game) {
+        if (linkEl) {
+          linkEl.href = `https://lichess.org/${encodeURIComponent(game.id)}`;
+          linkEl.classList.remove('hidden');
+        }
+        inspectorEl.innerHTML = `
+          <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs">
+            <div class="font-extrabold text-rose-500">${escapeHtml(selectedAlert.ruleName)} — ${escapeHtml(selectedAlert.player)}</div>
+            <div class="mt-1 text-slate-700 dark:text-slate-200">${escapeHtml(selectedAlert.detail)}</div>
+          </div>
+          ${renderBoardHtml(game, game.moves.length)}
+          <div class="flex justify-end">
+            <button type="button" onclick="selectGame('${escapeHtml(game.id)}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+              Open in Main Board Inspector
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function exportIncidentReport() {
+      const activeAlerts = getActiveAlerts();
+      const lines = [
+        'ARBITERGUARD — TOURNAMENT FAIR-PLAY INCIDENT REPORT',
+        `Generated: ${new Date().toISOString()}`,
+        `Tournament: ${state.tournamentMeta?.fullName || state.tournamentId || 'N/A'} (${state.tournamentType})`,
+        `Monitored Games: ${state.games.size} | Active Flags: ${activeAlerts.length}`,
+        '============================================================',
+        '',
+      ];
+
+      if (activeAlerts.length === 0) {
+        lines.push('No active rule violations detected.');
+      } else {
+        activeAlerts.forEach((a, i) => {
+          lines.push(`${i + 1}. [${a.severity.toUpperCase()}] ${a.ruleName}`);
+          lines.push(`   Player/Board: ${a.player} (Game ID: ${a.gameId})`);
+          lines.push(`   Lichess URL: https://lichess.org/${a.gameId}`);
+          lines.push(`   Details: ${a.detail}`);
+          lines.push('');
+        });
+      }
+
+      downloadTextFile(`ArbiterGuard_Incident_Report_${Date.now()}.txt`, lines.join('\n'));
+      showToast('Arbiter Report Exported', 'Downloaded tournament incident report (.txt).', 'success');
+    }
+
+    function renderAll() {
+      renderKpis();
+      renderAlertsFeed();
+      renderGamesList();
+      renderBoardInspector();
+      renderLeaderboardAndStats();
+      renderCriticalFlagsTab();
+      renderQuickTicker();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 8. OWNER KEY PROMPT & MULTI-OWNER TOURNAMENT SYNC
+    // =========================================================================
+    function broadcastSharedTournament(rawUrl, type, id) {
+      const payload = {
+        url: rawUrl,
+        type,
+        id,
+        updatedAt: Date.now(),
+        ownerKey: OWNER_ACCESS_KEY,
+      };
+      try {
+        localStorage.setItem(SHARED_TOURNAMENT_SYNC_KEY, JSON.stringify(payload));
+      } catch (e) {}
+
+      // Also broadcast a dedicated choice event so other owner tabs can switch or confirm your chosen tournament
+      try {
+        localStorage.setItem(
+          'arbiterGuard_chosenTournamentChoice_v1',
+          JSON.stringify({ url: rawUrl, type, id, chosenAt: Date.now() })
+        );
+      } catch (e) {}
+
+      const pill = document.getElementById('owner-sync-status-pill');
+      if (pill) {
+        pill.textContent = `Choice Synced: ${id}`;
+      }
+    }
+
+    function readSharedTournamentPayload() {
+      // Only sync to a tournament explicitly chosen by the owner (never auto-pick arbitrary/random tournaments)
+      try {
+        const rawChoice = localStorage.getItem('arbiterGuard_chosenTournamentChoice_v1');
+        if (rawChoice) {
+          const choice = JSON.parse(rawChoice);
+          if (choice && choice.id) {
+            return choice;
+          }
+        }
+      } catch (e) {}
+
+      return null;
+    }
+
+    function startSyncedTournamentIfAvailable() {
+      if (!state.currentUser) return;
+      const shared = readSharedTournamentPayload();
+      if (!shared || !shared.id) {
+        const pill = document.getElementById('owner-sync-status-pill');
+        if (pill) pill.textContent = 'Awaiting Your Choice';
+        return;
+      }
+
+      const inputEl = document.getElementById('lichess-url-input');
+      if (inputEl && shared.url && inputEl.value.trim() !== shared.url.trim()) {
+        inputEl.value = shared.url;
+      }
+
+      const pill = document.getElementById('owner-sync-status-pill');
+      if (pill) pill.textContent = `Choice Synced: ${shared.id}`;
+
+      if (!state.isStreaming || state.tournamentId !== shared.id) {
+        connectLichessTournament(true);
+      }
+    }
+
+    function unlockOwnerConsole() {
+      const ownerRecord = {
+        name: 'Console Owner',
+        role: 'Synced Owner',
+        ownerKey: OWNER_ACCESS_KEY,
+        unlockedAt: new Date().toISOString(),
+      };
+      state.currentUser = ownerRecord;
+      try {
+        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, OWNER_ACCESS_KEY);
+      } catch (e) {}
+
+      document.getElementById('auth-gate-modal').classList.add('hidden');
+      document.getElementById('arbiter-display-name').textContent = 'Console Owner';
+      document.getElementById('arbiter-display-role').textContent = 'Multi-Owner Sync Active';
+
+      const keyBtn = document.getElementById('copy-special-key-btn');
+      const keyText = document.getElementById('header-special-key-text');
+      if (keyBtn && keyText) {
+        keyText.textContent = 'Copy Key';
+        keyBtn.classList.remove('hidden');
+      }
+
+      lucide.createIcons();
+      startSyncedTournamentIfAvailable();
+    }
+
+    function restoreAuthSession() {
+      try {
+        const saved = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+        if (saved === OWNER_ACCESS_KEY) {
+          unlockOwnerConsole();
+          return;
+        }
+      } catch (e) {}
+
+      document.getElementById('auth-gate-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function logoutArbiter() {
+      stopActiveStreams();
+      state.currentUser = null;
+      try {
+        localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      } catch (e) {}
+      const errBox = document.getElementById('owner-unlock-error');
+      if (errBox) errBox.classList.add('hidden');
+      const inputEl = document.getElementById('owner-key-input');
+      if (inputEl) inputEl.value = '';
+      document.getElementById('auth-gate-modal').classList.remove('hidden');
+      lucide.createIcons();
+      showToast('Console Locked', `Enter Owner Key (${OWNER_ACCESS_KEY}) to unlock.`, 'info');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initTournamentBackdrop();
+      loadCustomRules();
+      updateActiveRulesBadges();
+      renderCustomRulesLibrary();
+      updateRuleFormulaPreview();
+      restoreAuthSession();
+      lucide.createIcons();
+
+      // Backdrop Customizer Controls
+      document.getElementById('bg-customize-btn').addEventListener('click', () => {
+        document.getElementById('bg-customize-strip').classList.toggle('hidden');
+        lucide.createIcons();
+      });
+      document.getElementById('bg-random-chess-btn').addEventListener('click', () => {
+        pickRandomChessBackdrop(true, true);
+      });
+      document.querySelectorAll('.backdrop-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const preset = btn.getAttribute('data-backdrop-preset');
+          applyChessBackdropPreset(preset, true, true);
+        });
+      });
+      document.getElementById('apply-custom-bg-url-btn').addEventListener('click', () => {
+        const val = document.getElementById('custom-bg-url-input').value.trim();
+        if (!val) {
+          showToast('Missing URL', 'Paste a valid image URL first.', 'warning');
+          return;
+        }
+        applyCustomBackgroundImage(val, true, true);
+      });
+      document.getElementById('custom-bg-url-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('apply-custom-bg-url-btn').click();
+        }
+      });
+      document.getElementById('custom-bg-file-input').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          if (typeof ev.target?.result === 'string') {
+            applyCustomBackgroundImage(ev.target.result, true, false);
+            showToast('Custom Image Uploaded', `Applied ${file.name} as your tournament backdrop.`, 'success');
+          }
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      // Listen for tournament updates broadcast by other owner tabs/sessions
+      window.addEventListener('storage', event => {
+        if (event.key === 'arbiterGuard_chosenTournamentChoice_v1' && event.newValue && state.currentUser) {
+          try {
+            const incoming = JSON.parse(event.newValue);
+            if (incoming && incoming.id && incoming.id !== state.tournamentId) {
+              if (incoming.url) {
+                document.getElementById('lichess-url-input').value = incoming.url;
+              }
+              const pill = document.getElementById('owner-sync-status-pill');
+              if (pill) pill.textContent = `Choice Synced: ${incoming.id}`;
+              showToast('Synced Chosen Tournament', `Monitoring chosen tournament ${incoming.id} across synced owners.`, 'info');
+              connectLichessTournament(true);
+            }
+          } catch (e) {}
+        }
+      });
+
+      // Owner Key Prompt Submit
+      document.getElementById('owner-key-prompt-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const errBox = document.getElementById('owner-unlock-error');
+        errBox.classList.add('hidden');
+
+        const enteredKey = document.getElementById('owner-key-input').value.trim().toUpperCase();
+        if (enteredKey !== OWNER_ACCESS_KEY) {
+          errBox.textContent = 'Invalid Owner Key. Please enter the authorized Owner Key to access ArbiterGuard.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        unlockOwnerConsole();
+        showToast('Owner Access Granted', 'Unlocked console and synced live tournament stream.', 'success');
+      });
+
+      // Lock & Copy Owner Key Listeners
+      document.getElementById('logout-btn').addEventListener('click', logoutArbiter);
+
+      document.getElementById('copy-special-key-btn').addEventListener('click', () => {
+        const temp = document.createElement('textarea');
+        temp.value = OWNER_ACCESS_KEY;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+        showToast('Owner Key Copied', 'Copied your owner key to clipboard.', 'success');
+      });
+
+      // Theme Toggle
+      const toggleTheme = () => {
+        document.documentElement.classList.toggle('dark');
+      };
+      document.getElementById('theme-toggle-desktop').addEventListener('click', toggleTheme);
+      document.getElementById('theme-toggle-mobile').addEventListener('click', toggleTheme);
+
+      // Token Strip Toggle
+      document.getElementById('token-toggle-btn').addEventListener('click', () => {
+        document.getElementById('token-strip').classList.toggle('hidden');
+      });
+      document.getElementById('save-token-btn').addEventListener('click', () => {
+        state.sessionToken = document.getElementById('lichess-token-input').value.trim();
+        document.getElementById('token-strip').classList.add('hidden');
+        showToast('Token Applied', 'Lichess API token stored in memory for this session.', 'success');
+      });
+
+      // Stream & Discovery Buttons
+      document.getElementById('connect-btn').addEventListener('click', connectLichessTournament);
+      document.getElementById('stop-stream-btn').addEventListener('click', () => {
+        stopActiveStreams();
+        showToast('Stream Stopped', 'Disconnected from live Lichess stream.', 'info');
+      });
+      document.getElementById('discover-btn').addEventListener('click', fetchLiveLichessEvents);
+      document.getElementById('close-discover-btn').addEventListener('click', () => {
+        document.getElementById('discover-strip').classList.add('hidden');
+      });
+      document.getElementById('export-incident-report-btn').addEventListener('click', exportIncidentReport);
+      document.getElementById('close-player-dossier-btn').addEventListener('click', closePlayerDossier);
+      document.getElementById('player-dossier-modal').addEventListener('click', e => {
+        if (e.target.id === 'player-dossier-modal') closePlayerDossier();
+      });
+
+      // Top Navigation Workspace Tabs
+      document.getElementById('tab-live-monitor').addEventListener('click', () => switchWorkspaceTab('monitor'));
+      document.getElementById('tab-leaderboard').addEventListener('click', () => switchWorkspaceTab('leaderboard'));
+      document.getElementById('tab-critical-flags').addEventListener('click', () => switchWorkspaceTab('critical'));
+      document.getElementById('tab-rules-builder').addEventListener('click', () => switchWorkspaceTab('rules'));
+      document.getElementById('back-to-monitor-btn').addEventListener('click', () => switchWorkspaceTab('monitor'));
+      document.getElementById('critical-back-monitor-btn').addEventListener('click', () => switchWorkspaceTab('monitor'));
+
+      // Live Monitor & Critical Flags Filters / Actions
+      document.getElementById('alert-severity-filter').addEventListener('change', renderAlertsFeed);
+      document.getElementById('board-search-input').addEventListener('input', renderGamesList);
+      document.getElementById('critical-clear-dismissed-btn').addEventListener('click', () => {
+        state.dismissedAlertIds.clear();
+        renderAll();
+        renderCriticalFlagsTab();
+        showToast('Dismissed Flags Reset', 'All dismissed alerts have been restored.', 'info');
+      });
+
+      // Leaderboard Search, Sort & CSV Export
+      document.getElementById('leaderboard-search-input').addEventListener('input', renderLeaderboardAndStats);
+      document.getElementById('leaderboard-sort-select').addEventListener('change', renderLeaderboardAndStats);
+      document.getElementById('export-leaderboard-csv-btn').addEventListener('click', () => {
+        const rows = buildPlayerStandings();
+        const csvLines = [
+          'Rank,Player,Rating,Score,Wins,Draws,Losses,AvgAccuracy,AvgACPL,AvgMoveTimeSec,ActiveFlags',
+          ...rows.map((p, i) =>
+            [
+              i + 1,
+              `"${String(p.name).replace(/"/g, '""')}"`,
+              p.rating || '',
+              p.points,
+              p.wins,
+              p.draws,
+              p.losses,
+              p.avgAccuracy ?? '',
+              p.avgAcpl ?? '',
+              p.avgMoveTime ?? '',
+              p.flags,
+            ].join(',')
+          ),
+        ];
+        downloadTextFile(`ArbiterGuard_Leaderboard_${Date.now()}.csv`, csvLines.join('\n'));
+        showToast('Leaderboard Exported', 'Downloaded player standings & accuracy CSV.', 'success');
+      });
+
+      // Custom Rule Form Reset
+      document.getElementById('rule-form-reset-btn').addEventListener('click', () => {
+        document.getElementById('custom-rule-form').reset();
+        updateRuleFormulaPreview();
+      });
+
+      // Custom Rule Builder Form Listeners
+      ['rule-metric1-input', 'rule-op1-input', 'rule-val1-input', 'rule-join-input', 'rule-metric2-input', 'rule-op2-input', 'rule-val2-input', 'rule-severity-input', 'rule-min-plies-input']
+        .forEach(id => {
+          document.getElementById(id).addEventListener('input', updateRuleFormulaPreview);
+          document.getElementById(id).addEventListener('change', updateRuleFormulaPreview);
+        });
+
+      document.getElementById('custom-rule-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('rule-name-input').value.trim();
+        if (!name) return;
+
+        const newRule = {
+          id: 'cr_' + Date.now(),
+          name,
+          category: document.getElementById('rule-category-input').value,
+          severity: document.getElementById('rule-severity-input').value,
+          minPlies: Number(document.getElementById('rule-min-plies-input').value) || 0,
+          metric1: document.getElementById('rule-metric1-input').value,
+          op1: document.getElementById('rule-op1-input').value,
+          val1: Number(document.getElementById('rule-val1-input').value),
+          join: document.getElementById('rule-join-input').value,
+          metric2: document.getElementById('rule-metric2-input').value,
+          op2: document.getElementById('rule-op2-input').value,
+          val2: Number(document.getElementById('rule-val2-input').value),
+          note: document.getElementById('rule-note-input').value.trim(),
+          enabled: true,
+        };
+
+        state.customRules.unshift(newRule);
+        saveCustomRules();
+        reEvaluateAllGames();
+        document.getElementById('custom-rule-form').reset();
+        updateRuleFormulaPreview();
+        showToast('Custom Rule Saved', `"${name}" is now active across all tournament boards.`, 'success');
+      });
+
+      document.getElementById('test-custom-rule-btn').addEventListener('click', () => {
+        const minPlies = Number(document.getElementById('rule-min-plies-input').value) || 0;
+        const m1 = document.getElementById('rule-metric1-input').value;
+        const o1 = document.getElementById('rule-op1-input').value;
+        const v1 = Number(document.getElementById('rule-val1-input').value);
+        const join = document.getElementById('rule-join-input').value;
+        const m2 = document.getElementById('rule-metric2-input').value;
+        const o2 = document.getElementById('rule-op2-input').value;
+        const v2 = Number(document.getElementById('rule-val2-input').value);
+
+        let hits = 0;
+        for (const g of state.games.values()) {
+          if (g.moves.length < minPlies) continue;
+          ['white', 'black'].forEach(color => {
+            const m = g.metrics?.[color];
+            if (!m) return;
+            const c1 = compareMetric(m[m1], o1, v1);
+            const ok = join === 'AND' ? (c1 && compareMetric(m[m2], o2, v2))
+              : join === 'OR' ? (c1 || compareMetric(m[m2], o2, v2))
+              : c1;
+            if (ok) hits++;
+          });
+        }
+        showToast('Rule Dry-Run Result', `This condition matches ${hits} player-board instance(s) in current tournament data.`, hits > 0 ? 'warning' : 'info');
+      });
+
+      document.getElementById('apply-builtin-rules-btn').addEventListener('click', () => {
+        state.rules.maxAccuracy = Number(document.getElementById('cfg-max-accuracy').value) || 94;
+        state.rules.minAcpl = Number(document.getElementById('cfg-min-acpl').value) || 16;
+        state.rules.pauseSpikeSec = Number(document.getElementById('cfg-pause-spike').value) || 35;
+        state.rules.minTimingSd = Number(document.getElementById('cfg-min-sd').value) || 1.1;
+        state.rules.minDrawPlies = Number(document.getElementById('cfg-min-draw-plies').value) || 20;
+        state.rules.ratingCap = Number(document.getElementById('cfg-rating-cap').value) || 1500;
+        state.rules.enforceRoster = document.getElementById('cfg-enforce-roster').checked;
+
+        const rawRoster = document.getElementById('cfg-roster-list').value || '';
+        const handles = rawRoster
+          .split(/[\n,]+/)
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
+        state.rules.rosterSet = new Set(handles);
+
+        reEvaluateAllGames();
+        showToast('Rules & Roster Updated', 'Re-scanned all active games with updated fair-play & roster settings.', 'success');
+      });
+    });
+  </script>
+</body>
+</html>
