@@ -170,6 +170,10 @@
               <i data-lucide="square" class="w-3.5 h-3.5"></i>
               <span>Stop</span>
             </button>
+            <button id="reset-monitor-btn" type="button" class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer" title="Reset Monitoring &amp; Toggle Random Start on Reopen">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">Reset</span>
+            </button>
             <button id="discover-btn" type="button" class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer" title="Find Active Lichess Tournaments">
               <i data-lucide="compass" class="w-4 h-4 text-amber-400"></i>
               <span>Live Events</span>
@@ -820,6 +824,7 @@
     const LAST_TOURNAMENT_URL_KEY = 'arbiterGuard_lastTournamentUrl_v1';
     const SHARED_TOURNAMENT_SYNC_KEY = 'arbiterGuard_sharedTournamentSync_v1';
     const CUSTOM_BG_STORAGE_KEY = 'arbiterGuard_customBackground_v1';
+    const RANDOM_START_ON_REOPEN_KEY = 'arbiterGuard_randomStartOnReopen_v1';
 
     function buildChessSvgBackdrop(lightHex, darkHex, accentHex) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
@@ -2608,6 +2613,19 @@
 
     function startSyncedTournamentIfAvailable() {
       if (!state.currentUser) return;
+
+      let randomOnReopen = false;
+      try {
+        randomOnReopen = localStorage.getItem(RANDOM_START_ON_REOPEN_KEY) === 'true';
+      } catch (e) {}
+
+      if (randomOnReopen) {
+        const pill = document.getElementById('owner-sync-status-pill');
+        if (pill) pill.textContent = 'Random Reopen Active';
+        connectRandomLiveTournament();
+        return;
+      }
+
       const shared = readSharedTournamentPayload();
       if (!shared || !shared.id) {
         const pill = document.getElementById('owner-sync-status-pill');
@@ -2626,6 +2644,74 @@
       if (!state.isStreaming || state.tournamentId !== shared.id) {
         connectLichessTournament(true);
       }
+    }
+
+    async function connectRandomLiveTournament() {
+      try {
+        const res = await fetch('https://lichess.org/api/tournament', {
+          headers: getAuthHeaders('application/json'),
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const pool = [...(data.started || []), ...(data.created || [])];
+        if (!pool.length) {
+          showToast('No Live Tournaments', 'No active Lichess tournaments available right now.', 'info');
+          return;
+        }
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        const label = picked.fullName || picked.name || picked.id;
+        const urlInput = document.getElementById('lichess-url-input');
+        if (urlInput) urlInput.value = `https://lichess.org/tournament/${picked.id}`;
+        pushTickerEvent(`Randomly started monitoring: ${label}`, null, 'success');
+        connectLichessTournament(false);
+      } catch (err) {
+        showToast('Random Start Failed', `Could not pick a live tournament (${err.message}).`, 'warning');
+      }
+    }
+
+    function resetMonitoringAndRandomizeReopen() {
+      stopActiveStreams();
+      state.tournamentId = '';
+      state.tournamentType = 'tournament';
+      state.tournamentMeta = null;
+      state.games.clear();
+      state.alerts = [];
+      state.dismissedAlertIds.clear();
+      state.tickerEvents = [];
+      state.selectedGameId = null;
+      state.selectedCriticalAlertId = null;
+      state.inspectorPly = null;
+      state.ingestedUpdatesCount = 0;
+      state.streamStartedAt = null;
+
+      const urlInput = document.getElementById('lichess-url-input');
+      if (urlInput) urlInput.value = '';
+      const subEl = document.getElementById('tournament-subtitle');
+      if (subEl) subEl.textContent = 'Monitoring reset • Will start on a random live tournament next open';
+
+      let nextRandom = true;
+      try {
+        const current = localStorage.getItem(RANDOM_START_ON_REOPEN_KEY) === 'true';
+        nextRandom = !current;
+        localStorage.setItem(RANDOM_START_ON_REOPEN_KEY, String(nextRandom));
+        localStorage.removeItem(LAST_TOURNAMENT_URL_KEY);
+        localStorage.removeItem('arbiterGuard_chosenTournamentChoice_v1');
+      } catch (e) {}
+
+      const pill = document.getElementById('owner-sync-status-pill');
+      if (pill) {
+        pill.textContent = nextRandom ? 'Random on Reopen: ON' : 'Random on Reopen: OFF';
+      }
+
+      renderAll();
+      showToast(
+        nextRandom ? 'Monitoring Reset (Random Reopen ON)' : 'Monitoring Reset (Random Reopen OFF)',
+        nextRandom
+          ? 'Cleared current monitoring. Next time you open the website, it will start on a random active tournament.'
+          : 'Cleared current monitoring. Random auto-start on reopen is now turned off.',
+        'success'
+      );
     }
 
     function unlockOwnerConsole() {
@@ -2805,6 +2891,7 @@
         stopActiveStreams();
         showToast('Stream Stopped', 'Disconnected from live Lichess stream.', 'info');
       });
+      document.getElementById('reset-monitor-btn').addEventListener('click', resetMonitoringAndRandomizeReopen);
       document.getElementById('discover-btn').addEventListener('click', fetchLiveLichessEvents);
       document.getElementById('close-discover-btn').addEventListener('click', () => {
         document.getElementById('discover-strip').classList.add('hidden');
